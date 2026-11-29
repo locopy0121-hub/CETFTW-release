@@ -1164,7 +1164,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"564b04f","at":"2026-11-29 18:26"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"a61bd98","at":"2026-11-29 23:09"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -5062,6 +5062,35 @@ Object.assign(VIEWS.s, {
   },
 });
 
+// ───────── 字體與間距：全站（設定 › 外觀）、每頁與每張卡片（⚙ 版面）；未設定的項目跟隨上一層 ─────────
+const TYPO_DEF = { fz: 1, h2: 1, num: 1, lh: 1.5, ls: 0, pad: 16, gap: 12, mg: 0, row: 10, li: 11, rad: 14 };
+const TYPO_F = [['fz', '字體大小', 0.8, 1.6, 0.05, '%'], ['h2', '標題大小', 0.8, 1.6, 0.05, '%'], ['num', '數字大小', 0.8, 1.6, 0.05, '%'], ['lh', '行距', 1.1, 2.2, 0.05, ''], ['ls', '字距', -0.5, 2, 0.1, 'px'],
+  ['pad', '卡片內距', 4, 32, 1, 'px'], ['gap', '卡片間距', 0, 32, 1, 'px'], ['mg', '卡片外距', 0, 32, 1, 'px'], ['row', '表格列距', 2, 20, 1, 'px'], ['li', '清單列距', 2, 20, 1, 'px'], ['rad', '卡片圓角', 0, 28, 1, 'px']];
+const TYPO_VAR = { fz: ['--fz', ''], h2: ['--h2', ''], num: ['--num', ''], lh: ['--lh', ''], ls: ['--ls', 'px'], pad: ['--pad', 'px'], gap: ['--gap', 'px'], row: ['--row', 'px'], li: ['--li', 'px'], rad: ['--radius', 'px'] };
+const TYPO_KEYS = { all: ['fz', 'h2', 'num', 'lh', 'ls', 'pad', 'gap', 'row', 'li', 'rad'], card: ['fz', 'h2', 'num', 'lh', 'ls', 'pad', 'mg', 'row', 'li', 'rad'] };
+/** 字級與密度快速選項（舊設定）＝細部調整的起點 */
+function typoBase() { const p = S.pref; const b = { fz: ({ s: 0.93, m: 1, l: 1.1, xl: 1.2 })[p.font || 'm'] || 1 }; if (p.dense) Object.assign(b, { pad: 11, gap: 8, row: 6, li: 7 }); return b; }
+function typoAll() { return { ...TYPO_DEF, ...typoBase(), ...(S.pref.typo || {}) }; }
+function typoFmt(k, v) { const f = TYPO_F.find((x) => x[0] === k); return f[5] === '%' ? Math.round(v * 100) + '%' : (+v).toFixed(f[4] < 0.1 ? 2 : f[4] < 1 ? 1 : 0) + f[5]; }
+function typoOn(t) { return !!t && Object.keys(t).some((k) => t[k] != null); }
+/** 把設定寫成 CSS 變數；沒設定的項目移除，回到上一層 */
+function typoApply(el, t, keys) {
+  if (!el) return; const sig = JSON.stringify(t || {}); if (el._typo === sig) return; el._typo = sig;
+  keys.forEach((k) => {
+    if (k === 'mg') { el.style.margin = t && t.mg != null ? t.mg + 'px' : ''; return; }
+    const [n, u] = TYPO_VAR[k]; if (t && t[k] != null) el.style.setProperty(n, t[k] + u); else el.style.removeProperty(n);
+  });
+}
+/** 滑桿表單：cur＝這一層的設定，inh＝上一層（沒設定時顯示的值）；onSet(項目, 值或 null＝跟隨, 是否放開) */
+function typoForm(box, keys, cur, inh, onSet) {
+  box.innerHTML = keys.map((k) => { const f = TYPO_F.find((x) => x[0] === k); const set = cur[k] != null; const v = set ? cur[k] : inh[k];
+    return `<div class="row" style="gap:8px;padding:2px 0;flex-wrap:nowrap"><span class="small" style="width:5.2em;flex:none">${f[1]}</span><input type="range" min="${f[2]}" max="${f[3]}" step="${f[4]}" value="${v}" data-tk="${k}" style="flex:1;min-width:0;padding:0;border:none;background:none"><span class="small num" data-tv="${k}" style="width:3.6em;flex:none;text-align:right;${set ? '' : 'opacity:.5'}">${typoFmt(k, v)}</span><button class="btn sm" data-tx="${k}" title="回到上一層（未設定）" ${set ? '' : 'disabled'}>↺</button></div>`; }).join('');
+  $$('[data-tk]', box).forEach((r) => { const k = r.dataset.tk; const lab = $(`[data-tv="${k}"]`, box); const x = $(`[data-tx="${k}"]`, box);
+    r.oninput = () => { lab.textContent = typoFmt(k, +r.value); lab.style.opacity = ''; onSet(k, +r.value, false); };
+    r.onchange = () => { x.disabled = false; onSet(k, +r.value, true); }; });
+  $$('[data-tx]', box).forEach((b) => b.onclick = () => { const k = b.dataset.tx; const r = $(`[data-tk="${k}"]`, box); const lab = $(`[data-tv="${k}"]`, box);
+    r.value = inh[k]; lab.textContent = typoFmt(k, inh[k]); lab.style.opacity = '.5'; b.disabled = true; onSet(k, null, true); });
+}
 // ───────── 各頁版面自訂：卡片顯示／隱藏、順序、寬度、欄數（存在這個瀏覽器） ─────────
 const LAY_SKIP = new Set(['', 'more', 'diag']);
 const LAY_ID_NAMES = { adv: '綜合進場評估', book: '最佳五檔', sig: 'K 線體檢', kst: '關鍵數據與報酬', aib: 'AI 個股體檢', pro: '進階分析（三關價、位階、分價量、月份）', peers: '相似股票',
@@ -5112,7 +5141,7 @@ function layBuild(root, groups, cfg) {
   sorted.forEach((g) => {
     const w = g.fixed ? 'f' : (ws[g.key] ?? g.w); const box = document.createElement('div'); box.dataset.lk = g.key; box._g = g;
     if (w === 'f' || +w >= cols) box.style.gridColumn = '1 / -1'; else if (+w > 1) box.style.gridColumn = 'span ' + w;
-    box.style.display = hide.has(g.key) ? 'none' : ''; box.style.minWidth = '0';
+    box.style.display = hide.has(g.key) ? 'none' : ''; box.style.minWidth = '0'; typoApply(box, (cfg.ct || {})[g.key], TYPO_KEYS.card);
     g.els.forEach((e) => box.appendChild(e)); if (g.els.length > 1) { box.style.display = box.style.display || 'grid'; box.style.gap = 'var(--gap)'; box.style.alignContent = 'start'; }
     dash.appendChild(box);
   });
@@ -5120,6 +5149,7 @@ function layBuild(root, groups, cfg) {
 }
 let layBusy = false;
 function layPage(force = false) {
+  typoApply($('#view'), S.session && !LAY_SKIP.has(S.route) ? (layCfg(layKey()) || {}).t : null, TYPO_KEYS.all);
   if (layBusy || !S.session || LAY_SKIP.has(S.route)) return;
   const root = layRoot(); if (!root) return;
   const dash = root.firstElementChild && root.firstElementChild.classList.contains('laydash') && root.children.length === 1 ? root.firstElementChild : null;
@@ -5180,17 +5210,38 @@ function layEditor() {
     const c = cur(); const order = c.order || []; const hide = new Set(c.hide || []); const ws = c.w || {}; const cols = c.cols || 2;
     const list = groups.map((g, i) => [g, order.indexOf(g.key) >= 0 ? order.indexOf(g.key) : 1000 + i]).sort((a, b) => a[1] - b[1]).map(([g]) => g);
     box.innerHTML = `<div class="small muted" style="margin-bottom:8px">${esc(layName(k))}：勾選要顯示的卡片、按住 ≡ 拖曳（或用 ↑↓）調整順序、選擇每張卡片的寬度。設定只存在這個瀏覽器。</div>
+      <details id="ltp" style="margin-bottom:10px"${typoOn(c.t) ? ' open' : ''}><summary class="small" style="cursor:pointer"><b>字體與間距（這一頁）</b>${typoOn(c.t) ? ' · 已自訂' : ' · 跟隨全站'}</summary><div id="ltpF" style="margin-top:6px"></div><div class="row wrap" style="margin-top:6px"><button class="btn sm" id="ltpCl">這一頁回全站設定</button><button class="btn sm" id="ltpAll">清除各卡片自訂</button></div></details>
       <div class="row wrap" style="margin-bottom:10px"><span class="small">欄數（電腦）</span><div class="seg">${[1, 2, 3].map((n) => `<button data-lc="${n}" class="${cols === n ? 'on' : ''}">${n} 欄</button>`).join('')}</div></div>
       <div class="list" style="max-height:52vh;overflow:auto">${list.map((g, i) => { const w = ws[g.key] ?? g.w;
         return `<div class="it" style="cursor:default;padding:6px 2px;gap:6px"><input type="checkbox" data-lh="${esc(g.key)}" ${hide.has(g.key) ? '' : 'checked'} style="width:auto"><div class="l"><div class="t1" style="white-space:normal">${esc(g.name)}</div></div>
           <select data-lw="${esc(g.key)}" style="width:auto">${[[1, '1 欄'], ...(cols >= 3 ? [[2, '2 欄']] : []), ['f', '整列']].map(([v, n]) => `<option value="${v}" ${String(w) === String(v) || (v === 'f' && +w >= cols) ? 'selected' : ''}>${n}</option>`).join('')}</select>
-          <button class="btn sm" data-lm="${i}:-1" ${i ? '' : 'disabled'}>↑</button><button class="btn sm" data-lm="${i}:1" ${i < list.length - 1 ? '' : 'disabled'}>↓</button><span class="draghd" data-drag title="按住拖曳">≡</span></div>`; }).join('')}</div>`;
-    const save = (fn) => { const c2 = { order: list.map((g) => g.key), hide: Array.from(hide), w: { ...ws }, cols, ...(layCfg(k) ? {} : {}) }; fn(c2); S.pref.lay = { ...(S.pref.lay || {}), [k]: c2 }; savePref(); layPage(true); layButton(); draw(box); };
+          <button class="btn sm ${typoOn((c.ct || {})[g.key]) ? 'primary' : ''}" data-lt="${esc(g.key)}" title="這張卡片的字體與間距">Aa</button><button class="btn sm" data-lm="${i}:-1" ${i ? '' : 'disabled'}>↑</button><button class="btn sm" data-lm="${i}:1" ${i < list.length - 1 ? '' : 'disabled'}>↓</button><span class="draghd" data-drag title="按住拖曳">≡</span></div>`; }).join('')}</div><div id="lct"></div>`;
+    const save = (fn) => { const c2 = { ...(layCfg(k) || {}), order: list.map((g) => g.key), hide: Array.from(hide), w: { ...ws }, cols }; fn(c2); S.pref.lay = { ...(S.pref.lay || {}), [k]: c2 }; savePref(); layPage(true); layButton(); draw(box); };
     $$('[data-lc]', box).forEach((b) => b.onclick = () => save((c2) => { c2.cols = +b.dataset.lc; }));
     $$('[data-lh]', box).forEach((x) => x.onchange = () => save((c2) => { const h = new Set(c2.hide); if (x.checked) h.delete(x.dataset.lh); else h.add(x.dataset.lh); c2.hide = Array.from(h); }));
     $$('[data-lw]', box).forEach((x) => x.onchange = () => save((c2) => { c2.w[x.dataset.lw] = x.value === 'f' ? 'f' : +x.value; }));
     $$('[data-lm]', box).forEach((b) => b.onclick = () => save((c2) => { const [i, d] = b.dataset.lm.split(':').map(Number); [c2.order[i], c2.order[i + d]] = [c2.order[i + d], c2.order[i]]; }));
     dragList($('.list', box), (from, to) => save((c2) => { const [m] = c2.order.splice(from, 1); c2.order.splice(to, 0, m); }));
+    // 字體與間距：調整時即時套用到底下的畫面，放開才存檔；不重畫編輯器（避免滑桿中斷）
+    const putT = (fn, fin) => { const c2 = { ...(layCfg(k) || {}) }; fn(c2); S.pref.lay = { ...(S.pref.lay || {}), [k]: c2 }; if (fin) { savePref(); layPage(true); layButton(); } return c2; };
+    const setIn = (o, kk, v) => { const t = { ...(o || {}) }; if (v == null) delete t[kk]; else t[kk] = v; return t; };
+    typoForm($('#ltpF', box), TYPO_KEYS.all, c.t || {}, typoAll(), (kk, v, fin) => { const c2 = putT((x) => { x.t = setIn(x.t, kk, v); }, fin); typoApply($('#view'), c2.t, TYPO_KEYS.all); });
+    $('#ltpCl', box).onclick = () => { putT((x) => { delete x.t; }, true); typoApply($('#view'), null, TYPO_KEYS.all); draw(box); };
+    $('#ltpAll', box).onclick = () => { putT((x) => { delete x.ct; }, true); draw(box); };
+    $$('[data-lt]', box).forEach((b) => b.onclick = () => {
+      const key = b.dataset.lt; const g = groups.find((x) => x.key === key); const pane = $('#lct', box);
+      const inh = { ...typoAll(), ...((layCfg(k) || {}).t || {}), mg: 0 };
+      pane.innerHTML = `<div class="tile" style="margin-top:10px"><div class="row" style="margin-bottom:6px"><b class="small" style="flex:1">「${esc(g ? g.name : key)}」字體與間距</b><button class="btn sm" id="lctX">✕</button></div><div id="lctF"></div>
+        <div class="row wrap" style="margin-top:6px"><button class="btn sm" id="lctCl">這張回這一頁設定</button><button class="btn sm" id="lctAll">套用到這一頁全部卡片</button></div></div>`;
+      const live = (t) => { const el = $('#view [data-lk="' + (window.CSS && CSS.escape ? CSS.escape(key) : key) + '"]'); if (el) typoApply(el, t, TYPO_KEYS.card); };
+      typoForm($('#lctF', pane), TYPO_KEYS.card, ((layCfg(k) || {}).ct || {})[key] || {}, inh, (kk, v, fin) => {
+        const c2 = putT((x) => { x.ct = { ...(x.ct || {}) }; x.ct[key] = setIn(x.ct[key], kk, v); if (!typoOn(x.ct[key])) delete x.ct[key]; }, fin); live((c2.ct || {})[key]);
+        b.classList.toggle('primary', typoOn((c2.ct || {})[key])); });
+      $('#lctX', pane).onclick = () => { pane.innerHTML = ''; };
+      $('#lctCl', pane).onclick = () => { putT((x) => { if (x.ct) delete x.ct[key]; }, true); draw(box); };
+      $('#lctAll', pane).onclick = () => { const t = ((layCfg(k) || {}).ct || {})[key]; if (!typoOn(t)) return toast('這張卡片還沒有自訂'); putT((x) => { x.ct = {}; groups.forEach((gg) => { x.ct[gg.key] = { ...t }; }); }, true); draw(box); toast('已套用到這一頁 ' + groups.length + ' 張卡片'); };
+      pane.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
   };
   const btns = S.route === 's' ? [['stab', '分頁列排版…'], ['reset', '恢復預設'], ['', '完成', 'primary']] : [['reset', '恢復預設'], ['', '完成', 'primary']];
   dialog('版面設定', '<div id="layEd"></div>', btns, (box) => { draw($('#layEd', box)); }).then((v) => {
@@ -6239,6 +6290,7 @@ function applyLook() {
   const dark = p.theme === 'light' ? false : p.theme === 'dark' ? true : !(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
   el.dataset.theme = dark ? 'dark' : 'light';
   el.style.fontSize = ({ s: '14px', m: '15px', l: '16.5px', xl: '18px' })[p.font || 'm'];
+  el._typo = ''; typoApply(el, typoAll(), TYPO_KEYS.all);
   el.style.setProperty('--maxw', ({ std: '1280px', wide: '1600px', full: '100%' })[p.width || 'std']);
   el.style.setProperty('--wall-w', (p.wallW || 220) + 'px');
   el.dataset.side = p.sideMini ? 'mini' : 'full';
@@ -6259,6 +6311,7 @@ VIEWS.settings = {
         <div class="field"><label>字級</label><div class="seg">${opt('font', 's', '小')}${opt('font', 'm', '標準', 'm')}${opt('font', 'l', '大')}${opt('font', 'xl', '特大')}</div></div>
         <div class="field"><label>內容寬度（電腦）</label><div class="seg">${opt('width', 'std', '標準', 'std')}${opt('width', 'wide', '加寬')}${opt('width', 'full', '滿版')}</div></div>
         <div class="field"><label>版面密度</label><div class="seg">${opt('dense', '', '舒適', '')}${opt('dense', '1', '緊湊')}</div></div>
+        <details class="field" id="typoBox"><summary style="cursor:pointer"><b>字體與間距細部調整</b><span class="small muted">${typoOn(p.typo) ? ' · 已自訂' : ''}</span></summary><div class="small muted" style="margin:6px 0">調整後立即套用全站；↺ 回到上方「字級／版面密度」的設定。每一頁、每張卡片可在該頁右上「⚙ 版面」另外調整。</div><div id="typoF"></div><div class="row wrap" style="margin-top:6px"><button class="btn sm" id="typoRs">全站回預設</button><button class="btn sm" id="typoRsAll">清除各頁與卡片的自訂</button></div></details>
         <div class="field"><label>側邊選單（電腦）</label><div class="seg">${opt('sideMini', '', '完整', '')}${opt('sideMini', '1', '只顯示圖示')}</div></div>
         <div class="field"><label>漲跌顏色</label><div class="seg">${opt('color', 'tw', '紅漲綠跌（台股）', 'tw')}${opt('color', 'us', '綠漲紅跌（美股）')}</div></div>
         <div class="field"><label>開啟網頁時的首頁</label><div class="seg">${opt('home', '', '總覽', '')}${opt('home', 'watch', '行情')}${opt('home', 'hold', '持股')}</div></div></div>
@@ -6328,7 +6381,10 @@ VIEWS.settings = {
     const apply = (c) => { cards.forEach((x) => { x.style.display = c === '全部' || x.dataset.scat === c ? '' : 'none'; }); $$('[data-sc]', bar).forEach((b) => b.classList.toggle('on', b.dataset.sc === c)); try { sessionStorage.setItem('cetf_scat', c); } catch (e) {} };
     $$('[data-sc]', bar).forEach((b) => b.onclick = () => apply(b.dataset.sc)); apply(cur0);
     const re = () => { savePref(); applyLook(); route(); };
-    $$('[data-k]').forEach((b) => b.onclick = () => { const k = b.dataset.k; const v = b.dataset.v; S.pref[k] = k === 'refresh' || k === 'usRefresh' ? +v : v; re(); if (k === 'twSrc' || k === 'bgRefresh') { FG.authFail = ''; tick(); } });
+    typoForm($('#typoF'), TYPO_KEYS.all, S.pref.typo || {}, { ...TYPO_DEF, ...typoBase() }, (k, v, fin) => { const t = { ...(S.pref.typo || {}) }; if (v == null) delete t[k]; else t[k] = v; S.pref.typo = t; applyLook(); if (fin) savePref(); });
+    $('#typoRs').onclick = () => { delete S.pref.typo; re(); };
+    $('#typoRsAll').onclick = () => { const l = {}; Object.entries(S.pref.lay || {}).forEach(([kk, c]) => { const c2 = { ...c }; delete c2.t; delete c2.ct; l[kk] = c2; }); S.pref.lay = l; savePref(); toast('已清除各頁與卡片的字體與間距自訂'); };
+    $$('[data-k]').forEach((b) => b.onclick = () => { const k = b.dataset.k; const v = b.dataset.v; if (S.pref.typo && (k === 'font' || k === 'dense')) { const t = { ...S.pref.typo }; (k === 'font' ? ['fz'] : ['pad', 'gap', 'row', 'li']).forEach((x) => delete t[x]); S.pref.typo = t; } S.pref[k] = k === 'refresh' || k === 'usRefresh' ? +v : v; re(); if (k === 'twSrc' || k === 'bgRefresh') { FG.authFail = ''; tick(); } });
     $('#ovTk').onchange = (e) => { S.pref.ovTicker = e.target.checked; savePref(); };
     const hidden = () => new Set(S.pref.ovHidden || OV_DEFAULT_HIDDEN);
     $$('[data-ovon]').forEach((c) => c.onchange = () => { const h = hidden(); if (c.checked) h.delete(c.dataset.ovon); else h.add(c.dataset.ovon); S.pref.ovHidden = Array.from(h); re(); });
