@@ -68,7 +68,7 @@ async function logout(msg) {
 
 // ───────── 主畫面 ─────────
 /** 網頁版本（發布時由 .github/public/sync.sh 填入） */
-const WEB_VER = /*WEBVER*/{"v":"v1.1.446","sha":"9fe1c16","at":"2026-11-30 00:59"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"f4ea98f","at":"2026-11-30 01:50"};
 const verText = () => (WEB_VER ? (WEB_VER.v ? (/^v/i.test(WEB_VER.v) ? WEB_VER.v : 'v' + WEB_VER.v) + ' · ' : '') + WEB_VER.sha + (WEB_VER.at ? ' · ' + WEB_VER.at : '') : '開發版');
 const TABS = [['home', '總覽'], ['req', '申請'], ['trade', '交易'], ['msg', '訊息'], ['mem', '會員'], ['pol', '政策'], ['tier', '會員等級'], ['rel', '發布'], ['line', 'LINE'], ['forum', '討論區'], ['job', '工作紀錄']];
 /** 功能位元（與 App License.Feature 順序相同，不可調整） */
@@ -254,10 +254,10 @@ function render() {
   } else if (S.tab === 'forum') {
     renderForum(v);
   } else if (S.tab === 'rel') {
-    const bs = app.builds || []; const rel = bs.find((b) => !b.draft);
+    const bs = app.builds || []; const rel = bs.find((b) => !b.draft && !b.pre);
     v.innerHTML = `<div class="card"><h2>發布版本給使用者</h2>${!app.token ? '<div class="notice">管理員 App 尚未設定 GitHub 權杖，無法讀取版本與發布。</div>' : ''}
       ${bs.map((b) => { const ver = b.tag.replace('admin-', ''); const isRel = !b.draft; const live = rel && rel.tag === ver;
-        return `<div class="tile" style="margin-top:8px"><div class="row"><b style="flex:1">${esc(b.tag)}</b>${isRel ? '<span class="tag up">正式版</span>' : '<span class="tag">測試版</span>'}<span class="small muted">${esc(b.at.replace('T', ' '))}</span>
+        return `<div class="tile" style="margin-top:8px"><div class="row"><b style="flex:1">${esc(b.tag)}</b>${isRel ? (b.pre ? '<span class="tag">系統管理員</span>' : '<span class="tag up">正式版</span>') : '<span class="tag">測試版</span>'}<span class="small muted">${esc(b.at.replace('T', ' '))}</span>
           ${b.draft ? `<button class="btn sm ${live ? '' : 'primary'}" data-pv="${esc(ver)}">${live ? '重新部署' : '🚀 一鍵發布及部署'}</button>` : ''}</div>${b.notes ? `<div class="small text2" style="white-space:pre-wrap;margin-top:4px">${esc(b.notes)}</div>` : ''}</div>`; }).join('') || '<div class="small muted">等待管理員 App 回報版本清單</div>'}</div>
       <div class="card" style="margin-top:12px"><h2>發佈站與 LINE 自動回覆</h2>${kv([['已部署版本', app.worker && app.worker.app ? 'v' + app.worker.app : '—'], ['狀態', app.worker ? (app.worker.need ? '有新版程式可部署' : '最新') : '—']])}
         <button class="btn" id="rdp2" style="margin-top:10px" ${app.worker && app.worker.ready ? '' : 'disabled'}>重新部署發佈站</button></div>`;
@@ -266,9 +266,9 @@ function render() {
       const ck = (id, on, t, d) => `<label class="row small" style="gap:6px;margin-top:6px;cursor:pointer;align-items:flex-start"><input type="checkbox" id="${id}" style="width:auto" ${on ? 'checked' : ''}><span><b>${t}</b><br><span class="muted">${d}</span></span></label>`;
       const r = await dialog('一鍵發布及部署 ' + ver, `<div class="text2">由管理員 App 依序執行（後端先、前端後），程式取自這次建置的原始碼：</div>
         ${ck('rS', true, '1. 更新會員伺服器', '版本較新才更新（Apps Script 一鍵更新）')}${ck('rW', true, '2. 部署轉送站', '網頁版、管理後台、發佈站、LINE 自動回覆；程式有變更才部署')}
-        ${ck('rP', !live, '3. 發布使用者版', live ? '已是正式版，勾選＝重新發布' : '使用者 App 線上更新，網頁版同步切換到這一版')}${ck('rL', false, '4. LINE 群發更新通知', '發布後通知所有好友')}
+        ${ck('rP', !live, '3. 發布使用者版', live ? '已是正式版，勾選＝重新發布' : '使用者 App 線上更新，網頁版同步切換到這一版')}${ck('rA', false, '　└ 僅發布給系統管理員會員', '只有授權等級為系統管理員的會員可線上更新；網頁版、發佈站、說明書不切換，也不群發')}${ck('rL', false, '4. LINE 群發更新通知', '發布後通知所有好友')}
         <div class="field" style="margin-top:10px"><label>更新說明（選填，空白沿用建置說明）</label><textarea id="rn" rows="3"></textarea></div>`, [['', '取消'], ['ok', '開始', 'primary']]);
-      if (r.v === 'ok') { const g = (id) => $('#' + id, r.box).checked; job('release', { version: ver, notes: $('#rn', r.box).value.trim(), server: g('rS'), worker: g('rW'), promote: g('rP'), line: g('rP') && g('rL') }, '已送出一鍵發布及部署'); }
+      if (r.v === 'ok') { const g = (id) => $('#' + id, r.box).checked; job('release', { version: ver, notes: $('#rn', r.box).value.trim(), server: g('rS'), worker: g('rW'), promote: g('rP'), staff: g('rP') && g('rA'), line: g('rP') && !g('rA') && g('rL') }, '已送出一鍵發布及部署'); }
     });
     $('#rdp2').onclick = () => job('redeploy', {}, '已送出重新部署');
   } else if (S.tab === 'trade') {
