@@ -1164,7 +1164,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.445","sha":"5a5d801","at":"2026-11-28 21:40"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"62a2ffc","at":"2026-11-29 16:20"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -3343,7 +3343,7 @@ VIEWS.ix = {
   render(sym) {
     this.sym = sym = IX_FROM[sym] || sym || '^TWII'; const tw = !!IX_TW[sym];
     return `<div class="top"><a class="btn sm" href="javascript:history.back()">‹ 返回</a><h1>${esc(ixName(sym))} <span class="muted num" style="font-size:16px">${esc(sym)}</span></h1>
-      <div class="seg">${['^TWII', '^TWOII', '^GSPC', '^IXIC', '^DJI', '^SOX'].map((k) => `<a class="btn sm ${k === sym ? 'primary' : ''}" href="#/ix/${encodeURIComponent(k)}">${esc(ixName(k).replace('台灣', ''))}</a>`).join('')}</div></div>
+      <div class="seg" style="display:flex;max-width:100%;overflow-x:auto;scrollbar-width:none">${['^TWII', '^TWOII', '^GSPC', '^IXIC', '^DJI', '^SOX'].map((k) => `<a class="btn sm ${k === sym ? 'primary' : ''}" style="flex:none;white-space:nowrap" href="#/ix/${encodeURIComponent(k)}">${esc(ixName(k).replace('台灣', ''))}</a>`).join('')}</div></div>
       <div id="ixq"></div>
       <div class="card" style="margin-top:12px"><div class="row wrap" style="margin-bottom:8px;gap:8px"><div class="seg" id="rg" style="flex-wrap:wrap">${Object.keys(RANGES).map((k) => `<button data-r="${k}" class="${(S.pref.ixRange || '1Y') === k ? 'on' : ''}">${RANGE_N[k]}</button>`).join('')}</div>
         <div class="seg" id="ctp">${CTYPES.map(([k, n]) => `<button data-ct="${k}" class="${(S.pref.ixType || 'line') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -4287,7 +4287,7 @@ VIEWS.diag = {
   render() { return head('資料來源診斷', `<button class="btn primary" id="dgR">重新檢查</button><a class="btn" href="#/settings">‹ 設定</a>`) + '<div class="card"><div class="small muted" style="margin-bottom:8px">逐一實際連線各資料來源，確認是否可用與資料日期；用來排查「抓不到資料」。</div><div id="dyn"></div></div>'; },
   bind() { $('#dgR').onclick = () => this.fill(); },
   async fill() {
-    $('#dyn').innerHTML = `<table class="tbl"><thead><tr><th>來源</th><th>狀態</th><th>耗時</th><th>結果</th></tr></thead><tbody>${DIAG.map(([n], i) => `<tr><td>${esc(n)}</td><td id="dg${i}s" class="muted">檢查中…</td><td id="dg${i}t" class="num"></td><td id="dg${i}r" class="small"></td></tr>`).join('')}</tbody></table>`;
+    $('#dyn').innerHTML = `<div class="scroll-x"><table class="tbl"><thead><tr><th>來源</th><th>狀態</th><th>耗時</th><th>結果</th></tr></thead><tbody>${DIAG.map(([n], i) => `<tr><td>${esc(n)}</td><td id="dg${i}s" class="muted">檢查中…</td><td id="dg${i}t" class="num"></td><td id="dg${i}r" class="small"></td></tr>`).join('')}</tbody></table></div>`;
     DIAG.forEach(async ([, fn], i) => {
       const t0 = performance.now(); let ok = true, msg = '';
       try { msg = await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error('逾時')), 20000))]); } catch (e) { ok = false; msg = e.message || String(e); }
