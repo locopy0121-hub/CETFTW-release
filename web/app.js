@@ -1164,7 +1164,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"62a2ffc","at":"2026-11-29 16:20"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"4ee89e7","at":"2026-11-29 18:20"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -6520,7 +6520,7 @@ function kaPlan(cur, dir, latest, x) {
     let stop = Math.max(ph, x.resistance > p ? x.resistance : ph) + atr * 0.3; stop = Math.min(p + atr * 3, Math.max(p + atr * 0.8, stop));
     const risk = stop - p; const tp1 = x.support < p - risk ? x.support : p - risk * 1.5; const tp2 = Math.max(0, Math.min(p - risk * 3, tp1 - risk));
     return { bull: false, title: '偏空：持股減碼／防守參考', trigger: '反彈至 ' + f(p) + '～' + f(p + atr * 0.5) + ' 減碼；收盤跌破形態低點 ' + f(pl) + ' 轉保守', e0: p, e1: p + atr * 0.5, stop, tp1, tp2, rr: (p - tp1) / risk,
-      note: '空手者觀望；放空者以 ' + f(stop) + ' 為停損。下方第一支撐 ' + f(x.support) + '。' };
+      note: '偏空格局。停損行情（放空）：' + f(stop) + '｜下方支撐行情：' + f(x.support) + '。' };
   }
   return null;
 }
@@ -6528,7 +6528,7 @@ function kaEntry(dir, plan, x, latest, last) {
   const rr = plan ? plan.rr : 0; const f = fmtPx; const r2 = (v) => v.toFixed(2);
   const bullRev = latest.some((h) => h.i === last && KP[h.k][2] > 0 && (KP[h.k][1] === '反轉' || h.k === 'RT'));
   const bearRev = latest.some((h) => h.i === last && KP[h.k][2] < 0 && (KP[h.k][1] === '反轉' || h.k === 'BT'));
-  if (dir === 2 && rr >= 1.5 && x.vol !== 'DT' && x.loc !== 'R') return { label: '訊號偏多', level: 2, reason: '多方訊號強、盈虧比 1:' + r2(rr) + '，可依布局區間進場，跌破 ' + f(plan.stop) + ' 停損。', tip: '持有者可留意停利' };
+  if (dir === 2 && rr >= 1.5 && x.vol !== 'DT' && x.loc !== 'R') return { label: '訊號偏多', level: 2, reason: '多方訊號強、盈虧比 1:' + r2(rr) + '。進場行情：計畫試算區間｜停損行情：跌破 ' + f(plan.stop) + '。', tip: '持有者可留意停利' };
   if (dir > 0 && rr >= 1.2 && x.loc !== 'R' && x.vol !== 'DT') return { label: '訊號略偏多', level: 1, reason: '偏多、盈虧比 1:' + r2(rr) + '，先進 1/3～1/2，站穩形態高點再加碼。', tip: '續抱' };
   if (dir > 0) return { label: '待回測', level: 0, reason: x.vol === 'DT' ? '價漲量縮，追價風險高，等回測支撐 ' + f(x.support) + ' 附近量縮不破再進。' : x.loc === 'R' ? '接近壓力 ' + f(x.resistance) + '，等突破站穩或回測再進。' : '方向偏多但盈虧比僅 1:' + r2(rr) + '，等拉回到 ' + f(plan ? plan.e0 : x.ma20) + ' 附近再進。', tip: '續抱' };
   if (dir === 0 && bullRev) return { label: '觀察止跌', level: 0, reason: '出現止跌形態但力道未確認，等下一根收紅並站上 ' + f(x.ma20) + '（MA20）再考慮。', tip: '續抱觀察' };
@@ -6590,7 +6590,7 @@ function weeklyBars(b) {
 
 // ---- K 棒策略訊號（普通股／ETF 分流） ----
 const KS_ST = { SFP: '流動性掃蕩（SFP）', BOS: '突破＋缺口回踩（BOS／FVG）', BOX: '箱型爆量突破', ENG: '關鍵均線吞噬', IB: '母子線壓縮突破', R3: '上升三法中繼', PANIC: '恐慌大跌末端止跌', GAP: '竭盡缺口回補' };
-const KS_TM = { CLOSE: ['收盤確認', 'K 棒收盤前 5 分鐘或收盤價確認後進場'], NEXT: ['次日開盤', '訊號 K 棒確認後，於下一根 K 棒開盤價進場'], RETEST: ['限價回踩', '不追高，價格回踩關鍵價位（缺口、頸線、箱頂）時限價買進'], BRK: ['盤中突破', '價格盤中突破關鍵點位（例如母棒高點＋1 檔）時觸發'] };
+const KS_TM = { CLOSE: ['收盤確認', '進場行情：K 棒收盤前 5 分鐘或收盤價確認後的價位'], NEXT: ['次日開盤', '進場行情：訊號 K 棒確認後，下一根 K 棒的開盤價'], RETEST: ['限價回踩', '進場行情：價格回踩關鍵價位（缺口、頸線、箱頂）的限價'], BRK: ['盤中突破', '價格盤中突破關鍵點位（例如母棒高點＋1 檔）時觸發'] };
 const KS_STA = { ACTIVE: '今日成立', RECENT: '近日成立', WAITING: '等待觸發', TRIGGERED: '已觸發' };
 function rsiAt(c, n = 14, end = c.length - 1) { if (end < n) return 50; let g = 0, l = 0; for (let i = end - n + 1; i <= end; i++) { const d = c[i] - c[i - 1]; if (d > 0) g += d; else l -= d; } if (l === 0) return 100; return 100 - 100 / (1 + (g / n) / (l / n)); }
 function kbarSignals(cs, etf, tickOf) {
@@ -6607,16 +6607,16 @@ function kbarSignals(cs, etf, tickOf) {
     for (let i = n - 3; i < n; i++) { if (i < 21) continue; const c = cs[i]; const sL = loOf(i - 20, i), sH = hiOf(i - 20, i);
       if (c.l < sL && c.c > sL && kb.lo(c) >= 1.5 * bodyMin(c)) { const fresh = i === n - 1; const entry = fresh ? c.c : cs[i + 1].o; const sl = c.l - tick(c.l); const tp1 = entry + (entry - sl) * 2;
         let cf = 70; if (volR(i) >= 1.5) cf += 10; if (c.c >= c.l + kb.range(c) * 0.66) cf += 5; if ((ma60[i] || 0) < c.c) cf += 5;
-        out.push(sig('SFP', true, i, entry, sl, tp1, sH > tp1 ? sH : null, conf(cf), fresh ? 'CLOSE' : 'NEXT', fresh ? `收盤前 5 分鐘確認收盤價仍在前低 ${f(sL)} 之上，以收盤價 ${f(entry)} 進場；或次日開盤進場。` : `訊號已於 ${n - 1 - i} 日前成立，以次日開盤價 ${f(entry)} 為進場參考；現價離進場價過遠時不追。`,
+        out.push(sig('SFP', true, i, entry, sl, tp1, sH > tp1 ? sH : null, conf(cf), fresh ? 'CLOSE' : 'NEXT', fresh ? `確認條件：收盤價仍在前低 ${f(sL)} 之上｜進場行情：收盤價 ${f(entry)} 附近（或次日開盤價）。` : `訊號已於 ${n - 1 - i} 日前成立。進場行情：次日開盤價 ${f(entry)} 附近（現價離此過遠則不列入）。`,
           `盤中跌破前 20 日低點 ${f(sL)} 後收回，下影線 ${f(kb.lo(c))} ≥ 實體 1.5 倍（掃停損後拉回）。`)); }
       if (c.h > sH && c.c < sH && kb.up(c) >= 1.5 * bodyMin(c)) { const sl = c.h + tick(c.h); const tp1 = c.c - (sl - c.c) * 2; let cf = 68; if (volR(i) >= 1.5) cf += 10; if ((ma20[i] ?? Infinity) > c.c) cf += 5;
-        out.push(sig('SFP', false, i, c.c, sl, tp1, sL < tp1 ? sL : null, conf(cf), 'CLOSE', `持股者：收盤確認仍在前高 ${f(sH)} 之下時減碼；空手者不進場。站回 ${f(sl)} 則訊號失效。`, `盤中突破前 20 日高點 ${f(sH)} 後拉回，上影線 ≥ 實體 1.5 倍（假突破）。`)); } }
+        out.push(sig('SFP', false, i, c.c, sl, tp1, sL < tp1 ? sL : null, conf(cf), 'CLOSE', `轉弱行情：收盤仍在前高 ${f(sH)} 之下（持股減碼參考）｜失效行情：站回 ${f(sl)}。`, `盤中突破前 20 日高點 ${f(sH)} 後拉回，上影線 ≥ 實體 1.5 倍（假突破）。`)); } }
     const bos = []; for (let j = Math.max(21, n - 12); j < n - 2; j++) { const b1 = cs[j], b3 = cs[j + 2]; const atr = atrAt(cs, j); const pH = hiOf(j - 20, j);
       if (!(b1.c > b1.o && br(b1) >= 0.6 && kb.body(b1) >= atr * 0.9 && b1.c > pH && b1.h < b3.l)) continue;
       const top = b3.l, mid = b1.h + (b3.l - b1.h) / 2; let touched = false; for (let k = j + 3; k < n; k++) if (cs[k].l <= top) touched = true;
       const sl = Math.min(b1.o, b1.l) - tick(b1.l); const swing = hiOf(j, n); const entry = mid; const tp1 = swing > entry + (entry - sl) ? swing : entry + (entry - sl) * 2;
       let cf = 72; if (volR(j) >= 1.8) cf += 8; if ((ma20[n - 1] || 0) < cs[n - 1].c) cf += 5;
-      bos.push(sig('BOS', true, j + 2, entry, sl, tp1, null, conf(cf), 'RETEST', touched ? `價格已回踩缺口（${f(mid)}～${f(top)}），回踩不破可依限價進場；收盤跌破 ${f(sl)} 停損。` : `突破當下不追高。掛限價單等待回踩缺口頂部 ${f(top)} 或缺口 50% 位置 ${f(mid)} 買進。`,
+      bos.push(sig('BOS', true, j + 2, entry, sl, tp1, null, conf(cf), 'RETEST', touched ? `價格已回踩缺口（${f(mid)}～${f(top)}）。進場行情：缺口內回踩不破｜停損行情：收盤跌破 ${f(sl)}。` : `突破當下價位偏高。進場行情：回踩缺口頂部 ${f(top)} 或缺口 50% 位置 ${f(mid)} 附近。`,
         `長紅突破前 20 日高點 ${f(pH)}，並留下 ${f(b1.h)}～${f(b3.l)} 的不平衡缺口。`, touched ? 'TRIGGERED' : 'WAITING')); }
     if (bos.length) out.push(bos[bos.length - 1]);
     for (let i = n - 3; i < n; i++) { if (i < 36) continue; const c = cs[i]; const top = hiOf(i - 15, i), bot = loOf(i - 15, i); const atr = atrAt(cs, i - 1);
@@ -6624,40 +6624,40 @@ function kbarSignals(cs, etf, tickOf) {
       if (c.c > top && br(c) >= 0.6 && vr >= 1.8) { const fresh = i === n - 1; const entry = fresh ? c.c : top; const sl = fresh ? (c.o + c.c) / 2 - tick(c.c) : top - atr * 0.5;
         let cf = 72 + Math.min(10, (vr - 1.8) * 5); if ((ma60[i] || 0) < c.c) cf += 5;
         out.push(sig('BOX', true, i, entry, sl, Math.max(top + h, entry + (entry - sl) * 1.5), top + h * 2, conf(cf), fresh ? 'CLOSE' : 'RETEST',
-          fresh ? `激進：收盤前 15 分鐘確認量能達標、實體站穩箱頂 ${f(top)}，以 ${f(entry)} 買進。穩健：1～3 天內等縮量回踩 ${f(top)} 不破再進。` : `突破後第 ${n - 1 - i} 天：等縮量回踩箱頂 ${f(top)} 附近、盤中止跌時限價買進，跌破 ${f(sl)} 停損。`,
+          fresh ? `進場行情（積極）：量能達標、實體站穩箱頂 ${f(top)}，${f(entry)} 附近｜進場行情（穩健）：1～3 天內縮量回踩 ${f(top)} 不破。` : `突破後第 ${n - 1 - i} 天。進場行情：縮量回踩箱頂 ${f(top)} 附近止跌｜停損行情：跌破 ${f(sl)}。`,
           `盤整 15 日（箱頂 ${f(top)}、箱底 ${f(bot)}）後爆量 ${vr.toFixed(1)} 倍長紅突破；目標為箱高等倍映射。`)); }
       if (c.c < bot && br(c) >= 0.6 && vr >= 1.8) { const sl = Math.max(bot, (c.o + c.c) / 2) + tick(bot);
-        out.push(sig('BOX', false, i, c.c, sl, bot - h, null, conf(70 + Math.min(10, (vr - 1.8) * 5)), 'CLOSE', `持股者：爆量跌破箱底 ${f(bot)}，收盤確認後減碼；站回 ${f(sl)} 才重新評估。空手者不進場。`, `盤整 15 日後爆量 ${vr.toFixed(1)} 倍長黑跌破箱底。`)); } }
+        out.push(sig('BOX', false, i, c.c, sl, bot - h, null, conf(70 + Math.min(10, (vr - 1.8) * 5)), 'CLOSE', `轉弱行情：爆量收盤跌破箱底 ${f(bot)}（持股減碼參考）｜失效行情：站回 ${f(sl)}。`, `盤整 15 日後爆量 ${vr.toFixed(1)} 倍長黑跌破箱底。`)); } }
     for (let i = n - 2; i < n; i++) { if (i < 61) continue; const b1 = cs[i - 1], b2 = cs[i]; const atr = atrAt(cs, i);
       const m = [['20 日均線', ma20[i]], ['60 日均線', ma60[i]]].filter(([, v]) => v != null).find(([, v]) => Math.abs(b2.l - v) <= atr || Math.abs(b2.h - v) <= atr || (b2.l <= v && b2.h >= v)); if (!m) continue;
       const resist = hiOf(i - 20, i), support = loOf(i - 20, i);
       if (b1.c < b1.o && b2.c > b2.o && b2.o <= b1.c && b2.c >= b1.o && kb.body(b2) > kb.body(b1)) { const fresh = i === n - 1; const entry = fresh ? b2.c : cs[i + 1].o; const sl = b2.l - tick(b2.l);
         const tp1 = resist > entry + (entry - sl) ? resist : entry + (entry - sl) * 2; let cf = 68; if (volR(i) >= 1.3) cf += 8; if (b2.c > m[1]) cf += 6;
-        out.push(sig('ENG', true, i, entry, sl, tp1, null, conf(cf), fresh ? 'CLOSE' : 'NEXT', fresh ? `吞噬紅 K 收盤確定（完全包覆前一根）時，於收盤前以 ${f(entry)} 進場，或次日開盤買進。` : `吞噬於昨日成立，以今日開盤 ${f(entry)} 為進場參考。`, `在${m[0]}（${f(m[1])}）附近出現多頭吞噬。`)); }
+        out.push(sig('ENG', true, i, entry, sl, tp1, null, conf(cf), fresh ? 'CLOSE' : 'NEXT', fresh ? `確認條件：吞噬紅 K 收盤完全包覆前一根｜進場行情：收盤價 ${f(entry)} 附近（或次日開盤價）。` : `吞噬於昨日成立。進場行情：今日開盤價 ${f(entry)} 附近。`, `在${m[0]}（${f(m[1])}）附近出現多頭吞噬。`)); }
       if (b1.c > b1.o && b2.c < b2.o && b2.o >= b1.c && b2.c <= b1.o && kb.body(b2) > kb.body(b1)) { const sl = b2.h + tick(b2.h); const tp1 = support < b2.c - (sl - b2.c) ? support : b2.c - (sl - b2.c) * 2;
         out.push(sig('ENG', false, i, b2.c, sl, tp1, null, conf(b2.c < m[1] ? 74 : 66), 'CLOSE', `持股者：空頭吞噬收盤確定後減碼；站回 ${f(sl)} 視為失效。`, `在${m[0]}（${f(m[1])}）附近出現空頭吞噬。`)); } }
   } else {
     const ib = []; for (let i = n - 3; i < n; i++) { if (i < 21) continue; const m = cs[i - 1], k = cs[i]; const mm = ma20[i]; if (mm == null) continue; if (!(k.h <= m.h && k.l >= m.l && k.c > mm)) continue;
       const trig = m.h + tick(m.h); let hit = false; for (let j = i + 1; j < n; j++) if (cs[j].h >= trig) hit = true; const sl = k.l - tick(k.l); let cf = 70; if ((ma60[i] || 0) < k.c) cf += 6; if (kb.range(k) < kb.range(m) * 0.6) cf += 5;
-      ib.push(sig('IB', true, i, trig, sl, trig + (trig - sl) * 2, null, conf(cf), 'BRK', hit ? `已盤中突破母棒高點 ${f(trig)} 觸發；以子棒低點 ${f(sl)} 停損，收盤跌破 20 日均線（${f(mm)}）出場。` : `設定盤中觸發單：價格突破母棒高點 ${f(m.h)}＋1 檔（${f(trig)}）瞬間進場；未突破前不動作。`,
+      ib.push(sig('IB', true, i, trig, sl, trig + (trig - sl) * 2, null, conf(cf), 'BRK', hit ? `已盤中突破母棒高點 ${f(trig)}。停損行情：子棒低點 ${f(sl)}｜出場行情：收盤跌破 20 日均線（${f(mm)}）。` : `進場行情：盤中突破母棒高點 ${f(m.h)}＋1 檔（${f(trig)}）｜未突破前條件不成立。`,
         `20 日均線上方的母子線（子棒 ${f(k.l)}～${f(k.h)} 收斂在母棒 ${f(m.l)}～${f(m.h)} 內），波動壓縮待表態。`, hit ? 'TRIGGERED' : 'WAITING', '移動停利：收盤跌破 20 日均線出場')); }
     if (ib.length) out.push(ib[ib.length - 1]);
     for (let e = n - 2; e < n; e++) { if (e < 25) continue; const b1 = cs[e - 4], mid = cs.slice(e - 3, e), b5 = cs[e]; const atr = atrAt(cs, e - 4);
       if (!(b1.c > b1.o && br(b1) >= 0.6 && kb.body(b1) >= atr * 0.8)) continue; if (!mid.every((x) => kb.body(x) <= kb.body(b1) * 0.5 && x.l >= b1.l && x.h <= b1.h + atr * 0.3)) continue; if (!(b5.c > b5.o && br(b5) >= 0.5 && b5.c > b1.h)) continue;
       const fresh = e === n - 1; const entry = fresh ? b5.c : cs[e + 1].o; const sl = b1.l - tick(b1.l);
-      out.push(sig('R3', true, e, entry, sl, entry + (entry - sl) * 2, null, conf((ma20[e] || 0) < b5.c ? 78 : 68), fresh ? 'CLOSE' : 'NEXT', fresh ? `第 5 根長紅收盤前確認已超越第 1 根高點 ${f(b1.h)}，於收盤以 ${f(entry)} 進場。` : `上升三法昨日確立，以今日開盤 ${f(entry)} 為參考。`,
+      out.push(sig('R3', true, e, entry, sl, entry + (entry - sl) * 2, null, conf((ma20[e] || 0) < b5.c ? 78 : 68), fresh ? 'CLOSE' : 'NEXT', fresh ? `確認條件：第 5 根長紅收盤超越第 1 根高點 ${f(b1.h)}｜進場行情：收盤價 ${f(entry)} 附近。` : `上升三法昨日確立。進場行情：今日開盤價 ${f(entry)} 附近。`,
         `長紅後三根小 K 整理不破 ${f(b1.l)}，再以長紅突破 ${f(b1.h)}（多方中繼）。`, null, `移動停利：沿 10 日均線（${f(ma10[e] || b5.c)}）或 20 日均線抱牢`)); }
     const pn = []; for (let i = n - 3; i < n; i++) { if (i < 25) continue; const c = cs[i]; const r = Math.min(rsiAt(cl, 14, i), rsiAt(cl, 14, i - 1)); if (r >= 30) continue;
       const hammer = kb.lo(c) >= 2.5 * bodyMin(c) && volR(i) >= 2; const a = cs[i - 2], b = cs[i - 1];
       const star = a.c < a.o && br(a) >= 0.55 && kb.body(b) <= kb.body(a) * 0.4 && Math.max(b.o, b.c) <= a.c + atrAt(cs, i) * 0.3 && c.c > c.o && c.c >= (a.o + a.c) / 2; if (!hammer && !star) continue;
       const fresh = i === n - 1; const entry = fresh ? c.c : cs[i + 1].o; const lm = loOf(i - 4, i + 1); const sl = lm - tick(lm); const m6 = ma60[i]; const tp1 = m6 != null && m6 > entry + (entry - sl) ? m6 : entry + (entry - sl) * 2;
-      pn.push(sig('PANIC', true, i, entry, sl, tp1, null, conf(hammer && star ? 85 : hammer ? 78 : 74), fresh ? 'CLOSE' : 'NEXT', (fresh ? '止跌 K 棒收盤確定時進場' : `止跌訊號 ${n - 1 - i} 日前成立，可在 ${f(entry)} 附近`) + `；ETF 大跌末端屬右側較安全的分批加碼點，建議分 2～3 批。停損 ${f(sl)}，目標回升至 60 日均線${m6 != null ? '（' + f(m6) + '）' : ''}。`,
+      pn.push(sig('PANIC', true, i, entry, sl, tp1, null, conf(hammer && star ? 85 : hammer ? 78 : 74), fresh ? 'CLOSE' : 'NEXT', (fresh ? '進場行情：止跌 K 棒收盤確定的價位' : `止跌訊號 ${n - 1 - i} 日前成立。進場行情：${f(entry)} 附近`) + `｜ETF 大跌末端屬右側較安全的位置，可分 2～3 批試算｜停損行情：${f(sl)}｜目標行情：回升至 60 日均線${m6 != null ? '（' + f(m6) + '）' : ''}。`,
         `RSI(14) ${r.toFixed(0)} 超賣，` + (hammer ? `爆量 ${volR(i).toFixed(1)} 倍長下影線` : '早晨之星') + '止跌。')); }
     if (pn.length) out.push(pn[pn.length - 1]);
     const gp = []; for (let g = Math.max(22, n - 5); g < n - 1; g++) { const pre = cs[g - 1], gap = cs[g]; if (!(gap.h < pre.l)) continue; if ((ma20[g] || 0) <= gap.c && pre.c >= (ma20[g - 1] || 0)) continue;
       let fi = -1; for (let k = g + 1; k <= Math.min(n - 1, g + 3); k++) if (cs[k].c > cs[k].o && cs[k].c > pre.l) { fi = k; break; } if (fi < 0) continue;
       const fresh = fi === n - 1; const c = cs[fi]; const entry = fresh ? c.c : cs[fi + 1].o; const sl = gap.l - tick(gap.l); const top = hiOf(Math.max(0, g - 20), g); const tp1 = top > entry + (entry - sl) ? top : entry + (entry - sl) * 2;
-      gp.push(sig('GAP', true, fi, entry, sl, tp1, null, conf(volR(fi) >= 1.3 ? 78 : 70), fresh ? 'CLOSE' : 'NEXT', fresh ? `紅 K 已完全回補向下缺口（收在 ${f(pre.l)} 之上），收盤前以 ${f(entry)} 進場。` : `缺口回補已確立，以 ${f(entry)} 為進場參考。`,
+      gp.push(sig('GAP', true, fi, entry, sl, tp1, null, conf(volR(fi) >= 1.3 ? 78 : 70), fresh ? 'CLOSE' : 'NEXT', fresh ? `紅 K 已完全回補向下缺口（收在 ${f(pre.l)} 之上）。進場行情：收盤價 ${f(entry)} 附近。` : `缺口回補已確立。進場行情：${f(entry)} 附近。`,
         `下跌末端跳空缺口（${f(gap.h)}～${f(pre.l)}）於 ${fi - g} 日內被紅 K 回補，空方力竭。`)); }
     if (gp.length) out.push(gp[gp.length - 1]);
   }
@@ -7877,20 +7877,20 @@ function hexA(c, a) {
 }
 // ───────── 經典型態（與 App ChartPatterns 相同規則）：頭肩頂底、M 頭 W 底、三角、楔形、旗形、支撐壓力轉換、訂單塊 ─────────
 const CP_T = {
-  DOUBLE_BOTTOM: ['W 底（雙重底）', true, '進場：收盤站上頸線｜停損：右底下方｜目標：型態高度'],
-  DOUBLE_TOP: ['M 頭（雙重頂）', false, '警示：收盤跌破頸線｜防守：最後反彈高點上方｜下看：型態高度'],
-  HS_BOTTOM: ['頭肩底', true, '進場：收盤站上頸線｜停損：右肩下方｜目標：頭部到頸線的高度'],
-  HS_TOP: ['頭肩頂', false, '警示：收盤跌破頸線｜防守：右肩上方｜下看：頭部到頸線的高度'],
-  ASC_TRIANGLE: ['上升三角', true, '進場：收盤突破水平壓力｜停損：最後一個較高低點下方｜目標：三角形高度'],
-  DESC_TRIANGLE: ['下降三角', false, '警示：收盤跌破水平支撐｜防守：最後一個較低高點上方｜下看：三角形高度'],
-  SYM_TRIANGLE: ['對稱三角', null, '進場：收盤突破上緣（跌破下緣則轉弱）｜停損：最後一個較高低點下方｜目標：三角形高度'],
-  FALLING_WEDGE: ['下降楔形', true, '進場：收盤突破楔形上緣｜停損：最後低點下方｜目標：楔形起點高點'],
-  RISING_WEDGE: ['上升楔形', false, '警示：收盤跌破楔形下緣｜防守：最後高點上方｜下看：楔形起點低點'],
-  BULL_FLAG: ['多頭旗形', true, '進場：收盤突破旗形上緣｜停損：旗形最後低點下方｜目標：旗桿高度'],
-  BEAR_FLAG: ['空頭旗形', false, '警示：收盤跌破旗形下緣｜防守：旗形最後高點上方｜下看：旗桿高度'],
-  RESIST_FLIP: ['壓力轉支撐', true, '進場：突破後回測舊壓力守住｜停損：回測低點下方｜目標：前波高點'],
-  SUPPORT_FLIP: ['支撐轉壓力', false, '警示：跌破後反彈到舊支撐被壓回｜防守：反彈高點上方｜下看：前波低點'],
-  ORDER_BLOCK: ['多方訂單塊回測', true, '進場：拉回訂單塊內｜停損：訂單塊下方｜目標：前波高點'],
+  DOUBLE_BOTTOM: ['W 底（雙重底）', true, '進場行情：收盤站上頸線｜停損行情：右底下方｜目標行情：型態高度'],
+  DOUBLE_TOP: ['M 頭（雙重頂）', false, '警示行情：收盤跌破頸線｜防守行情：最後反彈高點上方｜下看行情：型態高度'],
+  HS_BOTTOM: ['頭肩底', true, '進場行情：收盤站上頸線｜停損行情：右肩下方｜目標行情：頭部到頸線的高度'],
+  HS_TOP: ['頭肩頂', false, '警示行情：收盤跌破頸線｜防守行情：右肩上方｜下看行情：頭部到頸線的高度'],
+  ASC_TRIANGLE: ['上升三角', true, '進場行情：收盤突破水平壓力｜停損行情：最後一個較高低點下方｜目標行情：三角形高度'],
+  DESC_TRIANGLE: ['下降三角', false, '警示行情：收盤跌破水平支撐｜防守行情：最後一個較低高點上方｜下看行情：三角形高度'],
+  SYM_TRIANGLE: ['對稱三角', null, '進場行情：收盤突破上緣（跌破下緣則轉弱）｜停損行情：最後一個較高低點下方｜目標行情：三角形高度'],
+  FALLING_WEDGE: ['下降楔形', true, '進場行情：收盤突破楔形上緣｜停損行情：最後低點下方｜目標行情：楔形起點高點'],
+  RISING_WEDGE: ['上升楔形', false, '警示行情：收盤跌破楔形下緣｜防守行情：最後高點上方｜下看行情：楔形起點低點'],
+  BULL_FLAG: ['多頭旗形', true, '進場行情：收盤突破旗形上緣｜停損行情：旗形最後低點下方｜目標行情：旗桿高度'],
+  BEAR_FLAG: ['空頭旗形', false, '警示行情：收盤跌破旗形下緣｜防守行情：旗形最後高點上方｜下看行情：旗桿高度'],
+  RESIST_FLIP: ['壓力轉支撐', true, '進場行情：突破後回測舊壓力守住｜停損行情：回測低點下方｜目標行情：前波高點'],
+  SUPPORT_FLIP: ['支撐轉壓力', false, '警示行情：跌破後反彈到舊支撐被壓回｜防守行情：反彈高點上方｜下看行情：前波低點'],
+  ORDER_BLOCK: ['多方訂單塊回測', true, '進場行情：拉回訂單塊內｜停損行情：訂單塊下方｜目標行情：前波高點'],
 };
 /** 回測參考（台股 30 檔＋美股 7 檔、近 2 年日 K）：突破後 40 根內先到目標的比例與次數 */
 const CP_HIST = { DOUBLE_BOTTOM: [75, 116], DOUBLE_TOP: [33, 102], HS_BOTTOM: [47, 32], HS_TOP: [38, 38], ASC_TRIANGLE: [86, 24], DESC_TRIANGLE: [29, 16], SYM_TRIANGLE: [36, 129],
@@ -7901,12 +7901,12 @@ const CP_ST = { F: '成形中・待突破', B: '已突破', R: '突破後回測'
 function cpHistText(t) { const h = CP_HIST[t]; if (!h) return ''; const [w, n] = h; return '回測參考：台美股 37 檔近 2 年出現 ' + n + ' 次，突破後 40 根內先到' + (CP_T[t][1] === false ? '下看' : '') + '目標 ' + w + '%' + (n < 20 ? '（樣本少，僅供參考）' : ''); }
 function cpName(p) { return p.type === 'SYM_TRIANGLE' ? CP_T[p.type][0] + (p.bull ? '（向上）' : '（向下）') : CP_T[p.type][0]; }
 function cpAction(p, f = fmtPx) {
-  if (p.bull) return p.state === 'F' ? `等收盤站上 ${f(p.entry)} 再進場；跌破 ${f(p.stop)} 型態失效。目標 ${f(p.target)}。`
-    : p.state === 'B' ? `已收盤突破，可在 ${f(p.entry)} 附近進場，收盤跌破 ${f(p.stop)} 停損，目標 ${f(p.target)}。`
-    : `突破後回測守住，可在 ${f(p.entry)} 附近分批，收盤跌破 ${f(p.stop)} 停損，目標 ${f(p.target)}。`;
-  return p.state === 'F' ? `接近 ${f(p.entry)}，若收盤跌破，持股者減碼、空手者避開；站上 ${f(p.stop)} 型態失效。`
-    : p.state === 'B' ? `已收盤跌破 ${f(p.entry)}，持股者減碼、空手者避開，下看 ${f(p.target)}；站回 ${f(p.stop)} 以上才解除警示。`
-    : `反彈到 ${f(p.entry)} 被壓回，持股者趁反彈減碼，下看 ${f(p.target)}；站回 ${f(p.stop)} 以上才解除警示。`;
+  if (p.bull) return p.state === 'F' ? `成形中、尚未突破。進場行情：收盤站上 ${f(p.entry)}｜停損行情：跌破 ${f(p.stop)}（型態失效）｜目標行情：${f(p.target)}。`
+    : p.state === 'B' ? `已收盤突破。進場行情：${f(p.entry)} 附近｜停損行情：收盤跌破 ${f(p.stop)}｜目標行情：${f(p.target)}。`
+    : `突破後回測守住。進場行情：${f(p.entry)} 附近（可分批試算）｜停損行情：收盤跌破 ${f(p.stop)}｜目標行情：${f(p.target)}。`;
+  return p.state === 'F' ? `接近頸線。警示行情：收盤跌破 ${f(p.entry)}｜失效行情：站上 ${f(p.stop)}。`
+    : p.state === 'B' ? `已收盤跌破 ${f(p.entry)}。下看行情：${f(p.target)}｜解除行情：站回 ${f(p.stop)} 以上。`
+    : `反彈到 ${f(p.entry)} 被壓回。下看行情：${f(p.target)}｜解除行情：站回 ${f(p.stop)} 以上。`;
 }
 function cpAtr(cs, n = 14) {
   const e = cs.length - 1; if (e < 1) return cs.length ? cs[0].h - cs[0].l : 0;
@@ -8352,7 +8352,7 @@ function kaCardHtml(r, weekly, sym, o = {}) {
     <div class="small muted">偵測：頭肩頂／頭肩底、M 頭／W 底、三角、楔形、旗形、支撐壓力轉換、訂單塊。點選可在圖上顯示進場、停損與目標。</div>
     ${pats.length ? pats.map((q) => { const on = ov && ov.id === q.id; return `<div class="card cp-it" data-ovpick="${q.id}" style="${selSt(q.id)}">
       <div class="row">${pill(q.bull ? '偏多' : '警示', q.bull)}<b style="flex:1;margin-left:6px">${esc(q.name)}</b><span class="small" style="color:${q.state === 'F' ? '#F2B544' : 'var(--text2)'}">${CP_ST[q.state]}</span><b class="small ${q.bull ? 'up' : 'down'}" style="margin-left:8px">信心 ${q.conf}</b></div>
-      <div class="small text2" style="margin-top:4px">${q.bull ? '進場' : '關鍵'} ${f(q.entry)} · ${q.bull ? '停損' : '防守'} ${f(q.stop)} · ${q.bull ? '目標' : '下看'} ${f(q.target)} · 盈虧比 1:${q.rr.toFixed(1)}</div>
+      <div class="small text2" style="margin-top:4px">${q.bull ? '進場行情' : '關鍵行情'} ${f(q.entry)} · ${q.bull ? '停損行情' : '防守行情'} ${f(q.stop)} · ${q.bull ? '目標行情' : '下看行情'} ${f(q.target)} · 盈虧比 1:${q.rr.toFixed(1)}</div>
       <div class="small" style="margin-top:4px">${esc(cpAction(q))}</div>
       ${on ? `<div class="small muted" style="margin-top:2px">${esc(CP_T[q.type][2])}</div><div class="small muted">${esc(cpHistText(q.type))}</div><div class="small muted">${q.volOk ? '突破帶量' : q.state === 'F' ? '尚未突破' : '突破量能普通'}</div>${q.note ? `<div class="small muted">${esc(q.note)}</div>` : ''}` : ''}</div>`; }).join('') : '<div class="small muted" style="margin-top:4px">近期沒有成形或剛突破的經典型態。</div>'}
     ${pats.some((q) => !q.bull) ? '<div class="small muted" style="margin-top:6px">台股以持股減碼／避開為主，不建議放空。</div>' : ''}</div>`;
@@ -8382,7 +8382,7 @@ function ksCardHtml(sigs, etf) {
     ${sigs.length ? sigs.map((s) => `<div class="tile" style="margin-top:8px;border-left:3px solid ${css(s.bull ? '--up' : '--down')}">
       <div class="row wrap"><b class="${s.bull ? 'up' : 'down'}" style="flex:1">${KS_ST[s.st]}</b><span class="tag ${s.bull ? 'up' : 'down'}">${s.bull ? '做多' : '偏空／減碼'}</span><span class="tag">${KS_STA[s.status]}${s.age ? '（' + s.age + ' 日前）' : ''}</span><span class="tag">信心 ${s.conf}</span></div>
       <div class="small text2" style="margin-top:4px">${esc(s.pattern)}</div>
-      <div class="grid g4" style="margin-top:6px;gap:6px">${[['進場', f(s.entry)], ['停損', f(s.sl)], ['停利', f(s.tp1) + (s.tp2 ? '／' + f(s.tp2) : '')], ['風報比', '1 : ' + s.rr.toFixed(2)]].map(([k, v]) => `<div><div class="small muted">${k}</div><div class="num">${v}</div></div>`).join('')}</div>
+      <div class="grid g4" style="margin-top:6px;gap:6px">${[['進場行情', f(s.entry)], ['停損行情', f(s.sl)], ['停利行情', f(s.tp1) + (s.tp2 ? '／' + f(s.tp2) : '')], ['風報比', '1 : ' + s.rr.toFixed(2)]].map(([k, v]) => `<div><div class="small muted">${k}</div><div class="num">${v}</div></div>`).join('')}</div>
       <div class="small" style="margin-top:6px"><span class="tag">${KS_TM[s.tm][0]}</span> ${esc(s.desc)}</div><div class="small muted">${KS_TM[s.tm][1]}</div>${s.trailing ? `<div class="small muted">${esc(s.trailing)}</div>` : ''}</div>`).join('')
       : '<div class="small muted">近 3 日沒有成立中的策略訊號（已跌破停損的訊號自動排除）。</div>'}
     <div class="small muted" style="margin-top:6px">每個訊號附進場時機、停損、停利與風報比；成立後收盤跌破停損即失效。僅為分析成果，不構成投資建議；投資有風險，請自行評估並自負盈虧。</div>`;
