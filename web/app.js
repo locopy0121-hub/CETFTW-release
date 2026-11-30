@@ -1164,7 +1164,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.447","sha":"f4ea98f","at":"2026-11-30 07:16"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"98765b7","at":"2026-11-30 20:52"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -4743,11 +4743,16 @@ Object.assign(VIEWS.s, {
     let st = null;
     try { const w = weeklyBars(await liveBars(sym, '5y')); if (this.sym !== sym || !el()) return;
       const d = klineAnalyze(b), wk = w.length >= 60 ? klineAnalyze(w) : null; const q = S.q[sym] || {}; const price = q.price || b[b.length - 1].c; const us = isUs(sym);
-      if (d && wk) st = ringsEval(ringsInput(price, d, wk), mode, us ? (v) => Math.round(v * 100) / 100 : (v) => twSnap(v, etf), us ? 0.01 : twTick(price, etf), ringRule()); } catch (e) {}
+      const snap = us ? (v) => Math.round(v * 100) / 100 : (v) => twSnap(v, etf), tk = us ? 0.01 : twTick(price, etf);
+      if (d && wk) st = ringsEval(ringsInput(price, d, wk), mode, snap, tk, ringRule());
+      // 數值來源：交易計畫（K 線形態分析目前聚焦的做多計畫）或三環計算
+      if (st) { let pl = null; try { const ov = kaFocus(sym, d, kaOverlays(d, tk)); if (ov && ov.bull) pl = { name: ov.title.split('・')[0], entry: ov.entry, stop: ov.stop, target: ov.target }; } catch (e) {}
+        this._rgPlan = pl; if (pl && S.pref.ringSrc !== 'rings') { const sp = ringsWithPlan(st, pl, snap, tk); this.sumSet(sym, { rg: st }); st = sp; } } } catch (e) {}
     if (!el()) return;
-    this.sumSet(sym, { rg: st || 0 });
-    const E = el(); E.classList.add('rx'); E.innerHTML = ringsCardHtml(st, mode);
+    if (!st || st.src !== 'plan') this.sumSet(sym, { rg: st || 0 });
+    const E = el(); E.classList.add('rx'); E.innerHTML = ringsCardHtml(st, mode, this._rgPlan);
     if (st && $('#rxFx', E)) rxRun($('#rxFx', E), rxData(st), S.pref.ringSty == null ? 3 : +S.pref.ringSty, S.pref.ringAnim !== false);
+    $$('[data-rgsrc]', E).forEach((x) => x.onclick = () => { S.pref.ringSrc = x.dataset.rgsrc; savePref(); this.rings(sym, b, etf); });
     $$('[data-rgm]', E).forEach((x) => x.onclick = () => { S.pref.ringMode = +x.dataset.rgm; savePref(); this.rings(sym, b, etf); });
     $$('[data-rxs]', E).forEach((x) => x.onclick = () => { S.pref.ringSty = +x.dataset.rxs; savePref(); const sl = $('.rxs', E).scrollLeft; this.rings(sym, b, etf).then(() => { const r2 = $('.rxs', el()); if (r2) r2.scrollLeft = sl; }); });
     $$('[data-rxa]', E).forEach((x) => x.onclick = () => { S.pref.ringAnim = S.pref.ringAnim === false; savePref(); this.rings(sym, b, etf); });
@@ -6918,9 +6923,22 @@ const RX_STY = [['全像光圈', 'FOCUS'], ['資料管線', 'PIPELINE'], ['全�
 let RX_N = 0;
 function rxCol(s) { return s.b ? RX_C.al : s.lv >= 3 ? RX_C.ok : s.lv >= 1 ? RX_C.mid : RX_C.cy; }
 /** 由三環結果取繪圖資料：lv、b（破停損）、價位 */
-function rxData(st) { return { lv: st.level, b: !!st.broken, rr: st.rr, lo: st.zoneLo, hi: st.zoneHi, stop: st.stop, tp: st.target, px: st.price }; }
+function rxData(st) { return { lv: st.level, b: !!st.broken, rr: st.rr, lo: st.zoneLo, hi: st.zoneHi, stop: st.stop, tp: st.target, px: st.price, en: st.entry }; }
+/**
+ * 三環數值改用交易計畫（＝App TargetRings.withPlan）：判定（外環／中環／靶心、level、破停損）沿用三環結果，
+ * 只把停損、目標、進場與試算區間、分批、風報比換成計畫數值。區間＝進場往停損方向 20%，分批同三環（存股 40/30/30）。
+ */
+function ringsWithPlan(st, pl, snap = (v) => v, tick = 0.01) {
+  if (!st || !pl || !(pl.entry > pl.stop) || !(pl.target > pl.entry)) return st;
+  const hi = snap(pl.entry), lo = snap(Math.min(hi, pl.entry - (pl.entry - pl.stop) * 0.2));
+  const three = [[hi, 40], [snap((lo + hi) / 2), 30], [lo, 30]];
+  const batches = st.mode === 1 && new Set(three.map((t) => t[0])).size === 3 ? three : [[hi, 100]];
+  return { ...st, src: 'plan', planName: pl.name || '交易計畫', entry: pl.entry, stop: snap(pl.stop), target: snap(pl.target), zoneLo: lo, zoneHi: hi,
+    rr: (pl.target - pl.entry) / (pl.entry - pl.stop), batches, cap: snap(hi + tick), ringRr: st.rr };
+}
 function rxSvg(sty, s, t, size = 150, mini = false) {
   const C = RX_C, c = rxCol(s), M = 'font-family="monospace"', on = (i) => !s.b && s.lv > i, f = (v) => fmtPx(v);
+  const wide = sty === 5 && !mini, VW = wide ? 200 : 120;
   const P = (r, a) => [60 + r * Math.cos(a), 60 + r * Math.sin(a)];
   const arc = (r, d0, d1) => { const [x0, y0] = P(r, d0 * Math.PI / 180), [x1, y1] = P(r, d1 * Math.PI / 180); return `M${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${d1 - d0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)},${y1.toFixed(2)}`; };
   const ticks = (r, n, l, cc, op = 0.5, rot = 0, cx = 60, cy = 60) => { let x = ''; for (let k = 0; k < n; k++) { const a = k * 2 * Math.PI / n + rot; const l2 = k % 5 ? l : l * 2;
@@ -6980,7 +6998,29 @@ function rxSvg(sty, s, t, size = 150, mini = false) {
         if (!mini) x += `<text x="${cx}" y="79.5" text-anchor="middle" ${M} font-size="6.5" fill="${o ? '#fff' : cc}">${o ? 'OK' : s.b ? 'ERR' : '---'}</text><text x="${cx}" y="92" text-anchor="middle" ${M} font-size="6.5" fill="#86a9bd">${lbl[i]}</text>`; });
       if (s.lv >= 3 && !s.b) x += `<line x1="10" y1="34" x2="110" y2="34" stroke="${c}" stroke-dasharray="2 2" stroke-dashoffset="${-t * 10}" stroke-width=".8"/>`;
       break; }
-    case 5: { // HUD 戰術量尺
+    case 5: if (wide) { // HUD 戰術量尺（寬版）：左圓環、右直式標桿，數值固定在標桿右側；價格標籤在靶心，虛線導向標桿箭頭
+      const en = s.en != null ? s.en : s.hi; const lo = Math.min(s.stop, s.px, s.lo, en), hi = Math.max(s.tp, s.px, s.hi, en); const pad = (hi - lo) * 0.08 || 1;
+      const Y0 = 12, Y1 = 100, y = (v) => Y1 - (v - (lo - pad)) / ((hi + pad) - (lo - pad)) * (Y1 - Y0); const GX = 128;
+      x += `<circle cx="46" cy="58" r="38" fill="none" stroke="${C.cy}" stroke-opacity=".3"/>` + ticks(38, 48, 2.5, C.cy, 0.5, t * 0.4, 46, 58);
+      [31, 21, 11].forEach((r, i) => { const o = on(i); x += `<circle cx="46" cy="58" r="${r}" fill="none" stroke="${o ? c : C.id}" stroke-width="${o ? 2.2 : 1}" ${o ? '' : 'stroke-dasharray="2 2"'}/>`; });
+      x += `<path d="M46,14 v9 M46,93 v9 M2,58 h9 M81,58 h9" stroke="${c}" stroke-width="1.4"/>`;
+      const yp = y(s.px), yt = y(s.tp), ys = y(s.stop), ye = y(en);
+      x += `<line x1="${GX}" y1="${Y0}" x2="${GX}" y2="${Y1}" stroke="${C.cy}" stroke-opacity=".6"/>`;
+      for (let k = 0; k <= 8; k++) { const yy = Y0 + k * (Y1 - Y0) / 8; x += `<line x1="${k % 2 ? GX - 3 : GX - 5}" y1="${yy.toFixed(1)}" x2="${GX}" y2="${yy.toFixed(1)}" stroke="${C.cy}" stroke-opacity=".6" stroke-width=".7"/>`; }
+      [0, 4, 8].forEach((k) => { const yy = Y0 + k * (Y1 - Y0) / 8; if (Math.abs(yy - yp) < 7) return; const v = (hi + pad) - k / 8 * ((hi + pad) - (lo - pad)); x += `<text x="${GX - 7}" y="${(yy + 2).toFixed(1)}" text-anchor="end" ${M} font-size="5" fill="#5e7385">${f(v)}</text>`; });
+      if (ye > yt) x += `<rect x="${GX + 1}" y="${yt.toFixed(1)}" width="5" height="${(ye - yt).toFixed(1)}" fill="${C.ok}" opacity=".75"/>`;
+      if (ys > ye) x += `<rect x="${GX + 1}" y="${ye.toFixed(1)}" width="5" height="${(ys - ye).toFixed(1)}" fill="${C.al}" opacity=".75"/>`;
+      x += `<rect x="${GX - 1}" y="${y(s.hi).toFixed(1)}" width="9" height="${Math.max(1.5, y(s.lo) - y(s.hi)).toFixed(1)}" fill="none" stroke="${C.mid}" stroke-dasharray="1.5 1.5" stroke-width=".8"/>`;
+      // 右側數值欄：依價位排，最小間距 17 避免重疊
+      const L = [[yt, '目標行情', f(s.tp), C.ok], [ye, '進場行情', '≈ ' + f(en), C.mid], [ys, '停損行情', f(s.stop), C.al]];
+      const ly = L.map((l) => l[0]); for (let k = 1; k < 3; k++) ly[k] = Math.max(ly[k], ly[k - 1] + 17); for (let k = 2; k >= 0; k--) ly[k] = Math.min(ly[k], 108 - (2 - k) * 17); for (let k = 1; k < 3; k++) ly[k] = Math.max(ly[k], ly[k - 1] + 17);
+      L.forEach((l, k) => { x += `<path d="M${GX + 7},${l[0].toFixed(1)} H${GX + 11} L${GX + 14},${ly[k].toFixed(1)}" fill="none" stroke="${l[3]}" stroke-width=".7"/><text x="${GX + 16}" y="${(ly[k] - 1).toFixed(1)}" font-size="6" fill="${l[3]}">${l[1]}</text><text x="${GX + 16}" y="${(ly[k] + 6.5).toFixed(1)}" ${M} font-size="7" fill="${l[3]}">${l[2]}</text>`; });
+      // 價格標籤在靶心，虛線導向標桿箭頭
+      const tw = Math.max(26, f(s.px).length * 5.2 + 6);
+      x += `<path d="M${(46 + tw / 2).toFixed(1)},58 H${GX - 18} L${GX - 9},${yp.toFixed(1)}" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width=".8" stroke-dasharray="2.5 2" stroke-dashoffset="${(-t * 6).toFixed(1)}"/>`;
+      x += `<path d="M${GX - 1},${yp.toFixed(1)} l-7,-3.5 v7z" fill="#fff" opacity="${s.lv && !s.b ? (0.55 + 0.45 * Math.abs(Math.sin(t * 2.5))).toFixed(2) : 1}"/>`;
+      x += `<rect x="${(46 - tw / 2).toFixed(1)}" y="51.5" width="${tw.toFixed(1)}" height="13" rx="2.5" fill="#fff" stroke="#050a14" stroke-width="1"/><text x="46" y="61" text-anchor="middle" ${M} font-size="8" font-weight="700" fill="#050a14">${f(s.px)}</text>`;
+      break; } else { // 小圖（樣式列）
       const lo = Math.min(s.stop, s.px, s.lo) , hi = Math.max(s.tp, s.px, s.hi); const pad = (hi - lo) * 0.08 || 1; const y = (v) => 100 - (v - (lo - pad)) / ((hi + pad) - (lo - pad)) * 84;
       x += `<circle cx="34" cy="58" r="27" fill="none" stroke="${C.cy}" stroke-opacity=".3"/>` + ticks(27, 36, 2, C.cy, 0.5, t * 0.4, 34, 58);
       let g = '';
@@ -7021,9 +7061,10 @@ function rxSvg(sty, s, t, size = 150, mini = false) {
     }
   }
   const id = 'rxg' + (++RX_N % 1000);
-  const br = `<path d="M4,16 V4 H16 M104,4 H116 V16 M116,104 V116 H104 M16,116 H4 V104" fill="none" stroke="${c}" stroke-width="1.4" opacity=".8"/>`;
-  const rd = mini ? '' : `<rect x="24" y="108" width="72" height="9" fill="#050a14"/><text x="60" y="114" text-anchor="middle" ${M} font-size="7" fill="${c}" letter-spacing="1">${s.b ? 'STOP BREACH' : 'LV ' + s.lv + '/3 · RR 1:' + (s.rr || 0).toFixed(1)}</text>`;
-  return `<svg viewBox="0 0 120 120" width="${size}" height="${size}" style="flex:none;display:block"><defs><filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${(2.2 * (RX.gl ?? 1)).toFixed(2)}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${mini ? '' : br}<g filter="url(#${id})">${x}${rd}</g></svg>`;
+  const R = VW - 4;
+  const br = `<path d="M4,16 V4 H16 M${R - 12},4 H${R} V16 M${R},104 V116 H${R - 12} M16,116 H4 V104" fill="none" stroke="${c}" stroke-width="1.4" opacity=".8"/>`;
+  const rd = mini ? '' : `<rect x="${VW / 2 - 36}" y="108" width="72" height="9" fill="#050a14"/><text x="${VW / 2}" y="114" text-anchor="middle" ${M} font-size="7" fill="${c}" letter-spacing="1">${s.b ? 'STOP BREACH' : 'LV ' + s.lv + '/3 · RR 1:' + (s.rr || 0).toFixed(1)}</text>`;
+  return `<svg viewBox="0 0 ${VW} 120" ${wide ? 'width="100%"' : `width="${size}" height="${size}"`} style="flex:none;display:block"><defs><filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${(2.2 * (RX.gl ?? 1)).toFixed(2)}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${mini ? '' : br}<g filter="url(#${id})">${x}${rd}</g></svg>`;
 }
 // ───────── 分析總結方框（各單項一格，依結果變色：紅偏多／黃中性／綠偏弱／灰虛線失效） ─────────
 const SM_C = { up: '#FF5A6E', mid: '#F2B544', dn: '#22C58B', off: '#6B7A94', ld: '#2E5470' };
@@ -7209,7 +7250,7 @@ function rxRun(el, d, sty, anim) {
   };
   RX.raf = requestAnimationFrame(loop);
 }
-function ringsCardHtml(st, mode) {
+function ringsCardHtml(st, mode, pl) {
   rxStyleInject();
   const anim = S.pref.ringAnim !== false; const sty = Math.min(7, Math.max(0, S.pref.ringSty == null ? 3 : +S.pref.ringSty));
   const seg = `<div class="seg" style="margin-top:6px"><button data-rgm="0" class="${mode === 0 ? 'on' : ''}">波段（日 K 停損）</button><button data-rgm="1" class="${mode === 1 ? 'on' : ''}">存股（週 K 停損）</button></div>`;
@@ -7219,13 +7260,17 @@ function ringsCardHtml(st, mode) {
   const step = (t, en, on) => `<div class="row" style="gap:6px;align-items:center;font-size:12px"><span style="width:8px;height:8px;background:${on ? RX_C.ok : RX_C.id};box-shadow:${on ? '0 0 6px ' + RX_C.ok : 'none'};transform:rotate(45deg)"></span><span style="color:${on ? '#e8fbff' : '#6f8ca0'}">${t}</span><span class="rxm" style="margin-left:auto;color:${on ? RX_C.ok : '#3c5a70'}">${on ? 'OK' : en}</span></div>`;
   const kv = (k, v, col) => `<div><div class="rxk">${k}</div><div class="rxv" style="${col ? 'color:' + col : ''}">${v}</div></div>`;
   const pick = RX_STY.map(([n], i) => `<button data-rxs="${i}" class="${i === sty ? 'on' : ''}">${rxSvg(i, d, 0, 44, true)}<span>${n}</span></button>`).join('');
-  return `${h}${seg}
-    <div class="row" style="gap:12px;align-items:center;margin-top:10px"><div id="rxFx" style="flex:none;width:150px;height:150px"></div><div style="flex:1;display:grid;gap:5px;min-width:0">
-      <div class="rxm">週 K → 日 K → 即時 // ${RX_STY[sty][1]}</div><b style="color:${c};font-size:17px;text-shadow:0 0 8px ${c}88">${RING_LB[st.level]}</b>
-      ${step('外環 週 K 支撐帶', 'W-K', st.outer)}${step('中環 日 K 止跌', 'D-K', st.middle)}${step('靶心 交集區＋風報比 ≥ ' + (st.rrMin ?? 2), 'RT', st.center)}${st.broken ? `<b class="small" style="color:${RX_C.al}">現價低於停損 ${f(st.stop)}</b>` : ''}</div></div>
-    <div class="grid" style="grid-template-columns:2fr 1fr;gap:8px;margin-top:10px">${kv('試算區間', f(st.zoneLo) + ' ～ ' + f(st.zoneHi), RX_C.mid)}${kv('風報比', '1:' + st.rr.toFixed(2), st.rr >= 2 ? RX_C.ok : '')}</div>
-    <div class="grid g3" style="gap:8px;margin-top:6px">${kv(st.mode === 1 ? '週 K 停損' : '日 K 停損', f(st.stop), RX_C.al)}${kv('目標', f(st.target), RX_C.cy)}${kv('價格容忍上限', f(st.cap))}</div>
-    <div class="rxbox" style="margin-top:8px"><div class="rxk">試算分批（比例僅供試算，不構成建議）</div><div class="rxv" style="font-size:12px">${st.batches.map(([p, pct]) => f(p) + ' × ' + pct + '%').join('　')}　價格容忍上限 ${f(st.cap)}</div>${st.overlap ? '' : '<div class="rxk">日／週支撐帶沒有交集，區間暫以日支撐帶試算</div>'}</div>
+  const isPl = st.src === 'plan'; const wide = sty === 5;
+  const srcSw = `<div class="row" style="gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap"><span class="rxk">數值來源</span><span class="rxsw" data-rgsrc="plan" style="${isPl ? 'border-color:#ffd479;color:#ffd479' : ''}${pl ? '' : ';opacity:.5;pointer-events:none'}">交易計畫${pl ? '（' + esc(pl.name) + '）' : '（目前無做多計畫）'}</span><span class="rxsw" data-rgsrc="rings" style="${isPl ? '' : 'border-color:#ffd479;color:#ffd479'}">三環計算</span></div>`;
+  const info = `<div class="rxm">週 K → 日 K → 即時 // ${RX_STY[sty][1]}</div><b style="color:${c};font-size:17px;text-shadow:0 0 8px ${c}88">${RING_LB[st.level]}</b>
+      ${step('外環 週 K 支撐帶', 'W-K', st.outer)}${step('中環 日 K 止跌', 'D-K', st.middle)}${step('靶心 交集區＋風報比 ≥ ' + (st.rrMin ?? 2), 'RT', st.center)}${st.broken ? `<b class="small" style="color:${RX_C.al}">現價低於停損 ${f(st.stop)}</b>` : ''}`;
+  const fx = wide ? `<div id="rxFx" style="width:100%;max-width:460px;margin:10px auto 0"></div><div style="display:grid;gap:5px;margin-top:8px">${info}</div>`
+    : `<div class="row" style="gap:12px;align-items:center;margin-top:10px"><div id="rxFx" style="flex:none;width:150px;height:150px"></div><div style="flex:1;display:grid;gap:5px;min-width:0">${info}</div></div>`;
+  const en = isPl ? st.entry : st.zoneHi;
+  return `${h}${seg}${srcSw}${fx}
+    <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px">${kv('進場行情', '≈ ' + f(en), RX_C.mid)}${kv('停損行情', f(st.stop), RX_C.al)}${kv('目標行情', f(st.target), RX_C.ok)}
+      ${kv('風報比', '1:' + st.rr.toFixed(2), st.rr >= 2 ? RX_C.ok : '')}${kv('試算區間', `<span style="white-space:nowrap">${f(st.zoneLo)}～${f(st.zoneHi)}</span>`)}${kv('價格容忍上限', f(st.cap))}</div>
+    <div class="rxbox" style="margin-top:8px"><div class="rxk">試算分批（比例僅供試算，不構成建議）</div><div style="display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;margin-top:4px">${st.batches.map(([p, pct], i) => `<span class="rxr">第 ${i + 1} 批</span><span class="rxv" style="font-size:13px">${f(p)}</span><span class="rxv" style="font-size:13px;text-align:right">${pct}%</span>`).join('')}</div>${isPl ? `<div class="rxk" style="margin-top:4px">數值來自交易計畫「${esc(st.planName)}」；三環判定仍依三環規則（三環計算風報比 1:${(st.ringRr || 0).toFixed(2)}）</div>` : st.overlap ? '' : '<div class="rxk">日／週支撐帶沒有交集，區間暫以日支撐帶試算</div>'}</div>
     <div style="margin-top:6px">${st.reasons.map((t) => `<div class="rxr">・${esc(t)}</div>`).join('')}</div>
     ${S.pref.ringPick === false ? '' : `<div class="rxm" style="margin:10px 0 4px">STYLE // 動畫樣式</div><div class="rxs">${pick}</div>`}
     <div class="rxk" style="margin-top:6px">三環只是條件檢核與數字試算，不代表任何買賣建議；請自行判斷。動畫只在 1/3～3/3 播放，0/3、破停損為靜態。</div>`;
