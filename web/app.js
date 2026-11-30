@@ -612,7 +612,7 @@ async function apPrev(syms) {
   if (need.length) {
     const st = new Date(now - 10 * 864e5).toISOString().slice(0, 10); const end = new Date(now - 16 * 60000).toISOString(); const today = nyDate(now);
     const j = await apGet(`/v2/stocks/bars?symbols=${encodeURIComponent(need.map(apA).join(','))}&timeframe=1Day&start=${st}&end=${encodeURIComponent(end)}&feed=sip&adjustment=split&limit=10000`);
-    Object.entries(j.bars || {}).forEach(([k, arr]) => { const p = (arr || []).filter((b) => nyDate(Date.parse(b.t)) < today).pop(); if (p) AP.prev[apY(k)] = { c: p.c, at: now }; });
+    Object.entries(j.bars || {}).forEach(([k, arr]) => { const a = (arr || []).filter((b) => nyDate(Date.parse(b.t)) < today); const p = a[a.length - 1]; if (p) AP.prev[apY(k)] = { c: p.c, c2: a.length > 1 ? a[a.length - 2].c : null, at: now }; });
   }
   return Object.fromEntries(syms.filter((s) => AP.prev[s]).map((s) => [s, AP.prev[s].c]));
 }
@@ -635,10 +635,16 @@ async function apQuotes(syms) {
       // 盤前／盤後成交放進 ext：主價格維持最近一次正常交易收盤，與 Yahoo 的呈現方式一致
       const dbOld = db.t && nyDate(Date.parse(db.t)) < today;
       const base = ph === 'PRE' ? (prev[sym] || (dbOld ? db.c : pb.c)) : (o.price && o.time && nyDate(o.time) === today && usPhase(o.time).k === 'REG' ? o.price : db.c);
-      const bprev = ph === 'PRE' ? (dbOld ? pb.c : (o.price === base && o.prev) || pb.c) : (prev[sym] || pb.c);
+      const p2 = (AP.prev[sym] || {}).c2; const bprev = ph === 'PRE' ? (p2 || (dbOld ? pb.c : (o.price === base && o.prev) || pb.c)) : (prev[sym] || pb.c);
       if (!base) return;
       out[sym] = { price: base, prev: bprev || base, open: db.o, high: db.h, low: db.l, vol: db.v, time: ph === 'PRE' ? (o.time || Date.parse(db.t) || tt) : (o.time && o.price === base ? o.time : Date.parse(db.t) || tt), src: 'alpaca',
         ext: { label: ph === 'PRE' ? '盤前' : '盤後', price: lt.p, time: tt, at: Date.now(), pct: (lt.p / base - 1) * 100 } };
+      return;
+    }
+    if (lt.p && nyDate(tt) < today && prev[sym]) {
+      // 最新成交是前一個交易日的（例如 IEX 今天盤前還沒有這檔的成交）：主價格用前一日官方收盤，不當成今天的漲跌
+      const p2 = (AP.prev[sym] || {}).c2; const same = o.price && Math.abs(o.price - prev[sym]) < 1e-9;
+      out[sym] = { price: prev[sym], prev: p2 || (same && o.prev) || pb.c || prev[sym], open: same ? o.open : db.o, high: same ? o.high : db.h, low: same ? o.low : db.l, vol: same ? o.vol : db.v, time: same && o.time ? o.time : tt, src: 'alpaca', ext: null };
       return;
     }
     out[sym] = { price, prev: prev[sym] || pb.c || price, open: db.o, high: db.h, low: db.l, vol: db.v, time: tt, src: 'alpaca', ext: null };
@@ -682,6 +688,16 @@ async function apUs(us) {
     const r = await apChart(s, '1d', '5m'); const cl = r ? r.indicators.quote[0].close.filter((v) => v != null) : null;
     return [s, { ...q[s], ...(cl && cl.length ? { spark: cl } : {}) }];
   }));
+}
+/** 這輪沒拿到盤前盤後價（輪流補的個股）：一分鐘內的舊值先保留，避免小標閃爍 */
+function extKeep(o) { const k = usPhase().k; return !!(o.ext && o.ext.price && (k === 'PRE' || k === 'POST') && o.ext.label === (k === 'PRE' ? '盤前' : '盤後') && Date.now() - (o.ext.at || 0) < 60000); }
+/** 選 Alpaca 時，盤前／盤後 IEX 還沒有成交的個股：以 Yahoo（全市場）補上盤前盤後價（合規模式不補）；每次最多 n 檔，輪流 */
+async function extFill(pairs, ttl, n = 8) {
+  const k = usPhase().k; if (compOn() || (k !== 'PRE' && k !== 'POST')) return;
+  const all = pairs.filter(([, v]) => v && v.price && !v.ext); if (!all.length) return;
+  const r = all.length <= n ? 0 : (S._exRot = ((S._exRot || 0) + n) % all.length); const need = all.concat(all).slice(r, r + Math.min(n, all.length));
+  await Promise.all(need.map(async (x) => { const y = await fetchUs(x[0], ttl).catch(() => null);
+    if (y && y.ext && y.ext.price) x[1] = { ...x[1], ext: { ...y.ext, pct: (y.ext.price / x[1].price - 1) * 100 }, extSrc: 'yahoo' }; }));
 }
 function apWanted() { return apHas() && S.pref.apStream !== '0'; }
 function apFresh(sym) { return AP.authed && Date.now() - (AP.at[sym] || 0) < 30000; }
@@ -838,6 +854,7 @@ async function refreshQuotes(syms) {
   const us = syms.filter((s) => isUs(s) && (!usIv || !(S.q[s] && S.q[s].price) || Date.now() - (S.usAt[s] || 0) >= usIv - 500)); us.forEach((s) => { S.usAt[s] = Date.now(); });
   const apFirst = usSrcNow() === 'alpaca'; // 選 Alpaca（或合規模式）：美股用 Alpaca 快照（一次一個請求）
   const [twq, usq] = await Promise.all([tw.length ? fetchTw(tw) : {}, apFirst ? apUs(us.filter(apOk)) : Promise.all(us.map(async (s) => [s, await fetchUs(s)]))]);
+  if (apFirst) await extFill(usq);
   // 選 Alpaca 但抓不到（不支援的代號、金鑰失效）：非合規模式時改用 Yahoo 補上
   if (apFirst && !compOn()) { const got = new Set(usq.filter(([, v]) => v).map(([s]) => s)); const miss = us.filter((s) => !got.has(s)); if (miss.length) { const m = await Promise.all(miss.map(async (s) => [s, await fetchUs(s)])); usq.forEach((x) => { if (!x[1]) { const y = m.find((z) => z[0] === x[0]); if (y) x[1] = y[1]; } }); m.forEach((y) => { if (!usq.some((x) => x[0] === y[0])) usq.push(y); }); } }
   // Yahoo 抓不到的美股：有 Alpaca 金鑰時補上
@@ -849,7 +866,7 @@ async function refreshQuotes(syms) {
     if (!v) return; const o = S.q[s] || {};
     // Alpaca 串流的逐筆成交較新：保留串流價格，只更新昨收、高低、盤前盤後等欄位
     const n = apFresh(s) && o.src === 'alpaca' && (o.time || 0) >= (v.time || 0) ? { ...o, ...v, price: o.price, time: o.time, src: 'alpaca' } : { ...o, ...v };
-    if (o.ext && n.ext && o.ext.time > n.ext.time) n.ext = o.ext; else if (v.ext) n.extSrc = v.src; // 串流的盤前盤後成交較新就保留
+    if (o.ext && n.ext && o.ext.time > n.ext.time) n.ext = o.ext; else if (v.ext) n.extSrc = v.extSrc || v.src; else if (extKeep(o)) n.ext = o.ext; // 串流的盤前盤後成交較新就保留
     S.q[s] = n;
   });
   // 連線狀態：要查的都沒拿到 → 顯示提示
@@ -1206,7 +1223,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"3f65b57","at":"2026-11-30 22:06"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"f22b850","at":"2026-11-30 22:11"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -8831,9 +8848,10 @@ async function rtFastLoop() {
         const [twq, usq] = await Promise.all([tw.length ? fetchTw(tw, 1) : {},
           !us.length ? [] : apOn ? (apDue ? apQuotes(us).then((m) => us.map((x) => [x, m[x] || null])).catch(() => us.map((x) => [x, null])) : [])
             : Promise.all(us.map(async (x) => [x, await fetchUs(x, 1)]))]);
+        if (apOn && apDue) await extFill(usq, 1, 5);
         if (apOn && apDue && !compOn()) { const miss = usq.filter(([, v]) => !v).map(([x]) => x).slice(0, 5); const m = await Promise.all(miss.map(async (x) => [x, await fetchUs(x, 1)])); m.forEach(([x, v]) => { const i = usq.findIndex((z) => z[0] === x); if (i >= 0) usq[i][1] = v; }); }
         Object.entries(twq).forEach(([k, v]) => { if (!fgFresh(k)) S.q[k] = { ...(S.q[k] || {}), ...v, src: 'twse' }; });
-        usq.forEach(([k, v]) => { if (v && !apFresh(k)) { const o = S.q[k] || {}; const n = { ...o, ...v, spark: o.spark || v.spark }; if (o.ext && n.ext && o.ext.time > n.ext.time) n.ext = o.ext; else if (v.ext) n.extSrc = v.src; S.q[k] = n; } });
+        usq.forEach(([k, v]) => { if (v && !apFresh(k)) { const o = S.q[k] || {}; const n = { ...o, ...v, spark: o.spark || v.spark }; if (o.ext && n.ext && o.ext.time > n.ext.time) n.ext = o.ext; else if (v.ext) n.extSrc = v.extSrc || v.src; else if (extKeep(o)) n.ext = o.ext; S.q[k] = n; } });
         softFill(true);
       } catch (e) {}
     }
