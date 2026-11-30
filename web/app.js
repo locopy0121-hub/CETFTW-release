@@ -1164,7 +1164,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"e7eeb9c","at":"2026-11-30 20:55"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"5bfbba8","at":"2026-11-30 20:56"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -8411,15 +8411,28 @@ function drawOverlayLines(g, ov, x, y, cw, right, TXT, MUT) {
   if (right > x0) { const ln = (v, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y(v)); g.lineTo(right, y(v)); g.stroke(); };
     ln(ov.target, PLAN_C.target, 2); ln(ov.stop, PLAN_C.risk, 2); ln(ov.entry, TXT, 1.5); g.lineWidth = 1; }
   g.font = 'bold 10px sans-serif'; g.textBaseline = 'alphabetic';
+  // 文字避讓：先登記編號圓章，再逐一放文字；與已放的重疊就往外推（上方標記往上、下方往下），文字加底色避免壓在 K 棒上
+  const used = []; const BG = css('--card') || '#161b26';
+  if (right > x0) ['entry', 'stop', 'target'].forEach((k) => { if (no[k]) { const cy = y(ov[k]); used.push([x0 + 1, cy - 8, x0 + 17, cy + 8]); } });
+  const hit = (r) => used.some((u) => r[0] < u[2] && r[2] > u[0] && r[1] < u[3] && r[3] > u[1]);
+  const put = (t, tx, ty, al, col, dir = -1) => { const w = g.measureText(t).width; const lx = al === 'center' ? tx - w / 2 : tx;
+    let yy = ty; for (let k = 0; k < 6; k++) { const r = [lx - 2, yy - 10, lx + w + 2, yy + 3]; if (!hit(r)) break; yy += dir * 12; }
+    const r = [lx - 2, yy - 10, lx + w + 2, yy + 3]; used.push(r);
+    g.save(); g.globalAlpha = 0.78; g.fillStyle = BG; g.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]); g.restore();
+    g.fillStyle = col; g.textAlign = 'left'; g.fillText(t, lx, yy); };
   ov.segs.forEach((s, si) => { const x1 = x(s.i1), y1 = y(s.v1), x2 = x(s.i2), y2 = y(s.v2);
     if (s.kind === 'L') { g.strokeStyle = TXT; g.globalAlpha = 0.85; g.lineWidth = 2; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.globalAlpha = 1; }
     else if (s.kind === 'O') { g.strokeStyle = MUT; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.setLineDash([]); }
     else { g.strokeStyle = g.fillStyle = PLAN_C.target; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); const up = y2 < y1, ah = 5;
       g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - ah * 0.7, y2 + (up ? ah : -ah)); g.lineTo(x2 + ah * 0.7, y2 + (up ? ah : -ah)); g.closePath(); g.fill(); }
     g.lineWidth = 1;
-    if (s.label) { g.fillStyle = s.kind === 'H' ? PLAN_C.target : TXT; g.textAlign = 'left'; g.fillText((no['s' + si] ? OVN(no['s' + si]) + ' ' : '') + s.label, s.kind === 'H' ? x1 + 3 : Math.max(2, x1), s.kind === 'H' ? (y1 + y2) / 2 : y1 - 3); } });
-  if (ov.box) { g.fillStyle = ov.bull ? PLAN_C.profit : PLAN_C.risk; g.textAlign = 'left'; g.fillText((no.box ? OVN(no.box) + ' ' : '') + ov.box.label, x(ov.box.i1), y(ov.box.lo) + 12); }
-  ov.marks.forEach((m) => { g.fillStyle = TXT; g.textAlign = 'center'; g.fillText(m.text, x(m.i), m.above ? y(m.v) - 5 : y(m.v) + 14); });
+  });
+  // 標記（高1、低1…）先放在 K 棒上下方，再放線段與區塊標籤
+  ov.marks.forEach((m) => put(m.text, x(m.i), m.above ? y(m.v) - 5 : y(m.v) + 14, 'center', TXT, m.above ? -1 : 1));
+  ov.segs.forEach((s, si) => { if (!s.label) return; const x1 = x(s.i1), y1 = y(s.v1), y2 = y(s.v2);
+    // 高度線標籤放在線段右側並加底色；其餘線段標籤放在起點上方
+    put((no['s' + si] ? OVN(no['s' + si]) + ' ' : '') + s.label, s.kind === 'H' ? x1 + 5 : Math.max(2, x1), s.kind === 'H' ? (y1 + y2) / 2 + 4 : y1 - 3, 'left', s.kind === 'H' ? PLAN_C.target : TXT, s.kind === 'H' ? 1 : -1); });
+  if (ov.box) put((no.box ? OVN(no.box) + ' ' : '') + ov.box.label, x(ov.box.i1), y(ov.box.lo) + 12, 'left', ov.bull ? PLAN_C.profit : PLAN_C.risk, 1);
   // 參考價／停損／目標線起點的編號圓章（對應圖下說明）
   if (right > x0) [['entry', ov.entry, '#888'], ['stop', ov.stop, PLAN_C.risk], ['target', ov.target, PLAN_C.target]].forEach(([k, v, col]) => { if (!no[k]) return;
     const cx = x0 + 9, cy = y(v); g.fillStyle = col; g.beginPath(); g.arc(cx, cy, 7.5, 0, Math.PI * 2); g.fill();
@@ -8457,8 +8470,9 @@ function kaCardHtml(r, weekly, sym, o = {}) {
       <div class="small" style="margin-top:4px">${esc(cpAction(q))}</div>
       ${on ? `<div class="small muted" style="margin-top:2px">${esc(CP_T[q.type][2])}</div><div class="small muted">${esc(cpHistText(q.type))}</div><div class="small muted">${q.volOk ? '突破帶量' : q.state === 'F' ? '尚未突破' : '突破量能普通'}</div>${q.note ? `<div class="small muted">${esc(q.note)}</div>` : ''}` : ''}</div>`; }).join('') : '<div class="small muted" style="margin-top:4px">近期沒有成形或剛突破的經典型態。</div>'}
     ${pats.some((q) => !q.bull) ? '<div class="small muted" style="margin-top:6px">台股以持股減碼／避開為主，不建議放空。</div>' : ''}</div>`;
-  const legend = ov ? `<div class="row small" style="margin-top:4px;gap:6px;flex-wrap:wrap"><span style="color:${PLAN_C.profit}">■</span> 獲利區 <span style="color:${PLAN_C.risk}">■</span> 風險區 <span class="muted" style="flex:1">· ${esc(ov.title)} · 盈虧比 1:${ov.rr.toFixed(1)}</span>
-      ${all.length > 1 ? `<select data-ovsel style="width:auto;padding:2px 6px;font-size:12px">${all.map((a) => `<option value="${esc(a.id)}" ${a.id === ov.id ? 'selected' : ''}>${esc(a.title)}</option>`).join('')}</select>` : ''}<a href="javascript:void 0" data-ovoff style="color:var(--primary)">隱藏</a></div>${ovExplainHtml(ov)}`
+  // 圖例分兩列：第一列色塊與盈虧比（不換行），第二列計畫名稱或選單＋隱藏
+  const legend = ov ? `<div class="row small" style="margin-top:4px;gap:10px;flex-wrap:nowrap;white-space:nowrap"><span><span style="color:${PLAN_C.profit}">■</span> 獲利區</span><span><span style="color:${PLAN_C.risk}">■</span> 風險區</span><span class="muted" style="margin-left:auto">盈虧比 1:${ov.rr.toFixed(1)}</span></div>
+    <div class="row small" style="margin-top:4px;gap:8px;flex-wrap:nowrap;align-items:center">${all.length > 1 ? `<select data-ovsel style="flex:1;min-width:0;width:auto;padding:2px 6px;font-size:12px">${all.map((a) => `<option value="${esc(a.id)}" ${a.id === ov.id ? 'selected' : ''}>${esc(a.title)}</option>`).join('')}</select>` : `<span class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ov.title)}</span>`}<a href="javascript:void 0" data-ovoff style="color:var(--primary);flex:none">隱藏</a></div>${ovExplainHtml(ov)}`
     : `<div class="row small muted" style="margin-top:4px"><span style="flex:1">▲ 偏多　▼ 偏空（K 線形態）</span>${all.length ? '<a href="javascript:void 0" data-ovon style="color:var(--primary)">顯示交易計畫</a>' : ''}</div>`;
   return `<h2>K 線形態分析<span class="r"><span class="seg" id="kaTf"><button data-tf="d" class="${weekly ? '' : 'on'}">日 K</button><button data-tf="w" class="${weekly ? 'on' : ''}">週 K</button></span></span></h2>
     <div class="row wrap" style="gap:10px;align-items:center"><span class="small muted">${weekly ? '週 K' : '日 K'}綜合訊號</span><span class="badge ${dc}" style="font-size:15px;padding:4px 10px">${DIRL[r.dir]}</span><span class="small muted">多空強度 ${r.strength}</span></div>
