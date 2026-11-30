@@ -785,7 +785,8 @@ async function fetchUs(sym, ttl) {
   // 含盤前盤後的分時：盤中價看 meta，盤前（04:00–09:30 美東）／盤後（16:00–20:00）取該時段最後一筆成交
   // 快取：一般依「美股盤中更新頻率」（盤中最多 10 秒），快速模式 1 秒；非交易時段 60 秒
   if (ttl == null) { const k = usPhase().k; ttl = k === 'PRE' || k === 'REG' || k === 'POST' ? Math.min(10, S.pref.usRefresh || S.pref.refresh || 10) : 60; }
-  const r = await fetchYahoo(sym, '1d', '5m', ttl, true); if (!r || !r.meta) return null;
+  // 盤前／盤後改抓 1 分 K：Yahoo 的 5 分 K 要整根收完才更新，盤前價會 5 分鐘才跳一次（App 用需登入憑證的 v7 報價，網頁無法使用）
+  const ph0 = usPhase().k; const r = await fetchYahoo(sym, '1d', ph0 === 'PRE' || ph0 === 'POST' ? '1m' : '5m', ttl, true); if (!r || !r.meta) return null;
   const m = r.meta; const prev = m.chartPreviousClose || m.previousClose;
   const ts = r.timestamp || []; const cl = (r.indicators && r.indicators.quote && r.indicators.quote[0].close) || [];
   const tp = m.currentTradingPeriod || {}; const reg = tp.regular || {}; const pre = tp.pre || {}; const post = tp.post || {};
@@ -1223,7 +1224,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"f22b850","at":"2026-11-30 22:11"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"b3aa26c","at":"2026-11-30 22:16"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
