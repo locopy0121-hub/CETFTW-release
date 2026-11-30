@@ -30,6 +30,11 @@ function fmtVol(v) { if (!v) return '—'; if (v >= 1e8) return (v / 1e8).toFixe
 function tpeNow() { return new Date(Date.now() + (8 * 60 + new Date().getTimezoneOffset()) * 60000); }
 function ymd(d = tpeNow()) { return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0'); }
 function hm(ms) { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function hms(ms) { const d = new Date(ms); return hm(ms) + ':' + String(d.getSeconds()).padStart(2, '0'); }
+/** 呼吸燈相位：依時鐘設定動畫延遲，畫面每次重畫（含 0.5 秒跳動）都接續同一個明暗節奏，不會從頭閃 */
+function bph() { return 'animation-delay:-' + ((Date.now() % 2000) / 1000).toFixed(2) + 's'; }
+/** 盤前／盤後呼吸燈標籤 */
+function extTag(label, style = '') { return `<span class="tag breath" style="background:#E8B04B;color:#222;${bph()};${style}"><i class="bdot" style="${bph()}"></i>${label}</span>`; }
 /** 與 App 相同的日數（2024-01-01 起算） */
 function dayNum(d = tpeNow()) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2024, 0, 1)) / 86400000); }
 function dayDate(n) { const d = new Date(Date.UTC(2024, 0, 1) + n * 86400000); return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0'); }
@@ -746,8 +751,8 @@ async function fetchUs(sym, ttl) {
   const closes = ts.map((t, i) => (inReg(t) ? cl[i] : null)).filter((v) => v != null);
   const lastIn = (a, b) => { for (let i = ts.length - 1; i >= 0; i--) if (ts[i] >= a && ts[i] < b && cl[i] != null) return [cl[i], ts[i] * 1000]; return null; };
   const now = Date.now() / 1000; let ext = null;
-  if (pre.start && now >= pre.start && now < (reg.start || pre.end)) { const x = lastIn(pre.start, pre.end); if (x) ext = { label: '盤前', price: x[0], time: x[1] }; }
-  else if (post.start && now >= post.start) { const x = lastIn(post.start, post.end); if (x) ext = { label: '盤後', price: x[0], time: x[1] }; }
+  if (pre.start && now >= pre.start && now < (reg.start || pre.end)) { const x = lastIn(pre.start, pre.end); if (x) ext = { label: '盤前', price: x[0], time: x[1], at: Date.now() }; }
+  else if (post.start && now >= post.start) { const x = lastIn(post.start, post.end); if (x) ext = { label: '盤後', price: x[0], time: x[1], at: Date.now() }; }
   if (ext && m.regularMarketPrice) ext.pct = (ext.price / m.regularMarketPrice - 1) * 100;
   let prev2 = prev;
   if (ext && ext.label === '盤前' && prev && Math.abs(prev - m.regularMarketPrice) < 1e-9) {
@@ -763,12 +768,12 @@ async function fetchUs(sym, ttl) {
 function extHtml(q, big) {
   const e = q && q.ext; if (!e || !e.price) return '';
   const d = q.price ? e.price - q.price : 0;
-  return `<div class="num" style="margin-top:${big ? 8 : 2}px;font-size:${big ? 18 : 12}px"><span class="tag" style="background:#E8B04B;color:#222">${e.label}</span> <b>${fmt(e.price, 2)}</b> <span class="${cls(e.pct || 0)}">${arrow(e.pct || 0)}${big && d ? ' ' + fmt(Math.abs(d), 2) : ''} ${fmtPct(e.pct || 0)}</span> <span class="muted">${hm(e.time)}</span>${big ? '<div class="small muted" style="font-size:12px">' + e.label + '漲跌以最近一次正常交易收盤 ' + fmt(q.price, 2) + ' 計</div>' : ''}</div>`;
+  return `<div class="num" style="margin-top:${big ? 8 : 2}px;font-size:${big ? 18 : 12}px">${extTag(e.label)} <b>${fmt(e.price, 2)}</b> <span class="${cls(e.pct || 0)}">${arrow(e.pct || 0)}${big && d ? ' ' + fmt(Math.abs(d), 2) : ''} ${fmtPct(e.pct || 0)}</span> <span class="muted" title="資料更新時間">${hms(e.at || e.time)}</span>${big ? '<div class="small muted" style="font-size:12px">' + e.label + '漲跌以最近一次正常交易收盤 ' + fmt(q.price, 2) + ' 計</div>' : ''}</div>`;
 }
 /** 表格／清單用的盤前盤後小字（美股） */
 function extMini(q) {
   const e = q && q.ext; if (!e || !e.price) return '';
-  return `<div class="small num" style="white-space:nowrap"><span style="color:#E8B04B;font-weight:700">${e.label}</span> ${fmt(e.price, 2)} <span class="${cls(e.pct || 0)}">${fmtPct(e.pct || 0)}</span></div>`;
+  return `<div class="small num" style="white-space:nowrap"><span style="color:#E8B04B;font-weight:700"><i class="bdot" style="${bph()}"></i>${e.label}</span> ${fmt(e.price, 2)} <span class="${cls(e.pct || 0)}">${fmtPct(e.pct || 0)}</span></div>`;
 }
 // ───────── 美股時段（美東 04:00 盤前、09:30 開盤、16:00 收盤、20:00 盤後結束；休市 US_HOLIDAY、提早收盤 US_HALF） ─────────
 const US_HALF = { 2026: ['11/27', '12/24'], 2027: ['11/26'] };
@@ -793,7 +798,7 @@ function usSessLine() {
   const p = usPhase(); const pre = p.k === 'PRE' || p.k === 'POST';
   const nxt = p.k === 'PRE' ? '距開盤 ' + durTxt(570 - p.m) + '（台灣 ' + usTw(570) + '）' : p.k === 'REG' ? '距收盤 ' + durTxt(p.close - p.m) + '（台灣 ' + usTw(p.close) + '）'
     : p.k === 'POST' ? '盤後交易至台灣 ' + usTw(p.postEnd) : p.k === 'NIGHT' ? '下一段盤前：台灣 ' + usTw(240) : '';
-  return `<span class="tag" style="background:${p.k === 'REG' ? 'var(--primary)' : pre ? '#E8B04B' : 'var(--grid)'};color:${p.k === 'REG' ? '#fff' : '#222'}">美股${p.label}</span>${nxt ? ' <span class="small muted">' + nxt + '</span>' : ''}${p.half ? ' <span class="small muted">今日提早收盤</span>' : ''}`;
+  return `<span class="tag${pre ? ' breath' : ''}" style="${pre ? bph() + ';' : ''}background:${p.k === 'REG' ? 'var(--primary)' : pre ? '#E8B04B' : 'var(--grid)'};color:${p.k === 'REG' ? '#fff' : '#222'}">${pre ? '<i class="bdot" style="' + bph() + '"></i>' : ''}美股${p.label}</span>${nxt ? ' <span class="small muted">' + nxt + '</span>' : ''}${p.half ? ' <span class="small muted">今日提早收盤</span>' : ''}`;
 }
 function usSchedTxt() { const p = usPhase(); return '台灣時間：盤前 ' + usTw(240) + '・開盤 ' + usTw(570) + '・收盤 ' + usTw(p.close) + '・盤後至 ' + usTw(p.postEnd) + (p.half ? '（今日提早收盤）' : ''); }
 async function sparkTw(sym) {
@@ -1171,7 +1176,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"4ea89a5","at":"2026-11-30 21:34"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"ec9679f","at":"2026-11-30 21:39"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2483,7 +2488,7 @@ VIEWS.s = {
         ${q.lu ? '<span class="tag up">漲停</span>' : q.ld ? '<span class="tag down">跌停</span>' : ''}</div>${us ? extHtml(q, true) : ''}${us && !/^\^|=|-USD$/.test(sym) ? '<div style="margin-top:6px">' + usSessLine() + '</div>' : ''}</div>
       <div class="grid g4" style="flex:1;min-width:280px;gap:8px">
         ${[['開盤', fmtPrice(q.open, us)], ['最高', fmtPrice(q.high, us)], ['最低', fmtPrice(q.low, us)], ['昨收', fmtPrice(q.prev, us)],
-           ['成交量', q.volLots != null ? fmtInt(q.volLots) + ' 張' : fmtVol(q.vol)], ['漲停', fmtPrice(q.up, us)], ['跌停', fmtPrice(q.down, us)], ['更新', (q.ext && q.ext.time > (q.time || 0)) ? hm(q.ext.time) + ' ' + q.ext.label : q.time ? hm(q.time) : '—']]
+           ['成交量', q.volLots != null ? fmtInt(q.volLots) + ' 張' : fmtVol(q.vol)], ['漲停', fmtPrice(q.up, us)], ['跌停', fmtPrice(q.down, us)], ['更新', (q.ext && q.ext.time > (q.time || 0)) ? hms(q.ext.at || q.ext.time) + ' ' + q.ext.label : q.time ? hms(q.time) : '—']]
           .map(([k, v]) => `<div><div class="small muted">${k}</div><div class="num">${v}</div></div>`).join('')}</div></div></div>`;
   },
   signals() {
