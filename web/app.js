@@ -1204,7 +1204,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"c501237","at":"2026-11-30 21:54"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"37f19c7","at":"2026-11-30 22:02"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -8838,7 +8838,7 @@ async function rtFastLoop() {
   S._rtLoop = false;
 }
 /** 價格指紋：快速模式下價格沒變就不重畫，省電、不閃 */
-function rtSig() { if (!cur) return ''; return cur.syms().slice(0, 40).map((k) => { const q = S.q[k] || {}; const e = q.ext || {}; return k + q.price + '|' + q.time + '|' + q.vol + '|' + e.price; }).join(';'); }
+function rtSig() { if (!cur) return ''; return cur.syms().slice(0, 40).map((k) => { const q = S.q[k] || {}; const e = q.ext || {}; return k + q.price + '|' + q.time + '|' + q.vol + '|' + e.price + '|' + Math.floor((e.at || 0) / 1000); }).join(';'); } // 含盤前盤後的取得時間（到秒），時間會跟著實際時鐘前進
 /** 重畫目前頁面的動態內容（打字中、對話框開啟或拖曳時略過）；quick＝快速模式，價格沒變就略過 */
 function softFill(quick) {
   if (quick) { const sg = rtSig(); if (sg === S._rtSig) return; S._rtSig = sg; }
