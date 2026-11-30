@@ -758,7 +758,9 @@ async function fetchYahoo(sym, range = '1d', interval = '5m', ttl = 30, prePost 
   const ap = apOk(sym);
   if (ap && compOn()) { const a = await apChart(sym, range, interval); if (a) return a; }
   try {
-    const j = await px(YC + encodeURIComponent(sym) + '?range=' + range + '&interval=' + interval + '&includePrePost=' + (prePost ? 'true' : 'false'), ttl);
+    // 短快取（≤15 秒）加上時間窗參數：轉送站的共用快取以網址為準，避免拿到其他較長快取時間存下的舊資料
+    const bust = ttl <= 15 ? '&_t=' + Math.floor(Date.now() / (Math.max(1, ttl) * 1000)) : '';
+    const j = await px(YC + encodeURIComponent(sym) + '?range=' + range + '&interval=' + interval + '&includePrePost=' + (prePost ? 'true' : 'false') + bust, ttl);
     const r = (j.chart && j.chart.result && j.chart.result[0]) || null; if (r) return r;
   } catch (e) {}
   return ap && !compOn() ? apChart(sym, range, interval) : null;
@@ -1204,7 +1206,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"37f19c7","at":"2026-11-30 22:02"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"3f65b57","at":"2026-11-30 22:06"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -8821,7 +8823,9 @@ async function rtFastLoop() {
     if (syms.length && mktOpen(syms)) {
       try {
         const tw = syms.filter((x) => !isUs(x) && twOpen()); const apOn = usSrcNow() === 'alpaca';
-        const us = syms.filter((x) => isUs(x)).slice(0, apOn ? 20 : 5);
+        // Yahoo 逐檔查：每輪 5 檔，超過時輪流，畫面上的美股都會更新到
+        const usAll = syms.filter((x) => isUs(x)); const rot = apOn || usAll.length <= 5 ? 0 : (S._usRot = ((S._usRot || 0) + 5) % usAll.length);
+        const us = apOn ? usAll.slice(0, 20) : usAll.concat(usAll).slice(rot, rot + Math.min(5, usAll.length));
         // Alpaca：一次快照全部（每秒最多一次，免費額度每分鐘 200 次）；Yahoo：逐檔；抓不到再用另一個補
         const apDue = apOn && Date.now() - (S._apFastAt || 0) >= 1000; if (apDue) S._apFastAt = Date.now();
         const [twq, usq] = await Promise.all([tw.length ? fetchTw(tw, 1) : {},
