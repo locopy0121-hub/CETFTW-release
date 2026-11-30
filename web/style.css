@@ -118,9 +118,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); o
 
 /* 表格 */
 .tbl { width: 100%; border-collapse: collapse; font-size: calc(14px * var(--fz, 1)); }
-.tbl th { text-align: right; font-weight: 500; color: var(--muted); font-size: calc(12px * var(--fz, 1)); padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; cursor: pointer; user-select: none; }
+.tbl th { text-align: right; font-weight: 500; color: var(--muted); font-size: calc(12px * var(--fz, 1)); padding: 8px var(--colw, 10px); border-bottom: 1px solid var(--border); white-space: nowrap; cursor: pointer; user-select: none; }
 .tbl th:first-child, .tbl td:first-child { text-align: left; }
-.tbl td { text-align: right; padding: var(--row, 10px) 10px; border-bottom: 1px solid var(--card2); white-space: nowrap; }
+.tbl td { text-align: right; padding: var(--row, 10px) var(--colw, 10px); height: var(--rowh, auto); border-bottom: 1px solid var(--card2); white-space: nowrap; }
 .tbl tr.click { cursor: pointer; }
 .tbl tr.click:hover td { background: var(--card2); }
 .tbl .nm { font-weight: 600; }
@@ -128,7 +128,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); o
 .scroll-x { overflow-x: auto; }
 
 /* 清單列（手機） */
-.list .it { display: flex; align-items: center; gap: 10px; padding: var(--li, 11px) 4px; border-bottom: 1px solid var(--card2); cursor: pointer; }
+.list .it { display: flex; align-items: center; gap: var(--colw, 10px); padding: var(--li, 11px) 4px; min-height: var(--rowh, 0px); box-sizing: border-box; border-bottom: 1px solid var(--card2); cursor: pointer; }
 .list .it:hover { background: var(--card2); }
 .list .it .l { flex: 1; min-width: 0; }
 .list .it .t1 { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

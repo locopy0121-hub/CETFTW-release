@@ -1164,7 +1164,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"98765b7","at":"2026-11-30 20:52"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"e7eeb9c","at":"2026-11-30 20:55"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -5068,15 +5068,15 @@ Object.assign(VIEWS.s, {
 });
 
 // ───────── 字體與間距：全站（設定 › 外觀）、每頁與每張卡片（⚙ 版面）；未設定的項目跟隨上一層 ─────────
-const TYPO_DEF = { fz: 1, h2: 1, num: 1, lh: 1.5, ls: 0, pad: 16, gap: 12, mg: 0, row: 10, li: 11, rad: 14 };
+const TYPO_DEF = { fz: 1, h2: 1, num: 1, lh: 1.5, ls: 0, pad: 16, gap: 12, mg: 0, row: 10, li: 11, colw: 10, rowh: 0, rad: 14 };
 const TYPO_F = [['fz', '字體大小', 0.8, 1.6, 0.05, '%'], ['h2', '標題大小', 0.8, 1.6, 0.05, '%'], ['num', '數字大小', 0.8, 1.6, 0.05, '%'], ['lh', '行距', 1.1, 2.2, 0.05, ''], ['ls', '字距', -0.5, 2, 0.1, 'px'],
-  ['pad', '卡片內距', 4, 32, 1, 'px'], ['gap', '卡片間距', 0, 32, 1, 'px'], ['mg', '卡片外距', 0, 32, 1, 'px'], ['row', '表格列距', 2, 20, 1, 'px'], ['li', '清單列距', 2, 20, 1, 'px'], ['rad', '卡片圓角', 0, 28, 1, 'px']];
-const TYPO_VAR = { fz: ['--fz', ''], h2: ['--h2', ''], num: ['--num', ''], lh: ['--lh', ''], ls: ['--ls', 'px'], pad: ['--pad', 'px'], gap: ['--gap', 'px'], row: ['--row', 'px'], li: ['--li', 'px'], rad: ['--radius', 'px'] };
-const TYPO_KEYS = { all: ['fz', 'h2', 'num', 'lh', 'ls', 'pad', 'gap', 'row', 'li', 'rad'], card: ['fz', 'h2', 'num', 'lh', 'ls', 'pad', 'mg', 'row', 'li', 'rad'] };
+  ['pad', '卡片內距', 4, 32, 1, 'px'], ['gap', '卡片間距', 0, 32, 1, 'px'], ['mg', '卡片外距', 0, 32, 1, 'px'], ['row', '表格列距', 2, 20, 1, 'px'], ['li', '清單列距', 2, 20, 1, 'px'], ['colw', '欄寬', 2, 28, 1, 'px'], ['rowh', '行高', 0, 72, 2, 'px'], ['rad', '卡片圓角', 0, 28, 1, 'px']];
+const TYPO_VAR = { fz: ['--fz', ''], h2: ['--h2', ''], num: ['--num', ''], lh: ['--lh', ''], ls: ['--ls', 'px'], pad: ['--pad', 'px'], gap: ['--gap', 'px'], row: ['--row', 'px'], li: ['--li', 'px'], colw: ['--colw', 'px'], rowh: ['--rowh', 'px'], rad: ['--radius', 'px'] };
+const TYPO_KEYS = { all: ['fz', 'h2', 'num', 'lh', 'ls', 'pad', 'gap', 'row', 'li', 'colw', 'rowh', 'rad'], card: ['fz', 'h2', 'num', 'lh', 'ls', 'pad', 'mg', 'row', 'li', 'colw', 'rowh', 'rad'] };
 /** 字級與密度快速選項（舊設定）＝細部調整的起點 */
 function typoBase() { const p = S.pref; const b = { fz: ({ s: 0.93, m: 1, l: 1.1, xl: 1.2 })[p.font || 'm'] || 1 }; if (p.dense) Object.assign(b, { pad: 11, gap: 8, row: 6, li: 7 }); return b; }
 function typoAll() { return { ...TYPO_DEF, ...typoBase(), ...(S.pref.typo || {}) }; }
-function typoFmt(k, v) { const f = TYPO_F.find((x) => x[0] === k); return f[5] === '%' ? Math.round(v * 100) + '%' : (+v).toFixed(f[4] < 0.1 ? 2 : f[4] < 1 ? 1 : 0) + f[5]; }
+function typoFmt(k, v) { const f = TYPO_F.find((x) => x[0] === k); if (k === 'rowh' && !+v) return '自動'; return f[5] === '%' ? Math.round(v * 100) + '%' : (+v).toFixed(f[4] < 0.1 ? 2 : f[4] < 1 ? 1 : 0) + f[5]; }
 function typoOn(t) { return !!t && Object.keys(t).some((k) => t[k] != null); }
 /** 把設定寫成 CSS 變數；沒設定的項目移除，回到上一層 */
 function typoApply(el, t, keys) {
