@@ -148,7 +148,12 @@ const S = {
   q: {}, dir: null, route: '', timers: [],
   pref: store.get('pref', { layout: 'wall', group: 'all', holdSort: 'mv', sub: 'KD', range: '6M' }),
 };
-const savePref = () => store.set('pref', S.pref);
+const savePref = () => { store.set('pref', S.pref); clearTimeout(savePref._t); savePref._t = setTimeout(() => prefSnap(), 4000); };
+/** 設定版本紀錄（存在這個瀏覽器）：每次變更後 4 秒存一份快照，保留 20 份；還原前先把目前設定存成一份，隨時可再還原回來 */
+function prefSnap(note = '', force = false) {
+  try { const h = store.get('prefHist', []); const j = JSON.stringify(S.pref); if (!force && h[0] && h[0].p === j) return;
+    h.unshift({ t: Date.now(), p: j, note }); store.set('prefHist', h.slice(0, 20)); } catch (e) {}
+}
 
 /** 舊版（10 項功能）授權碼 → 新功能表（與 App 的 upgradeV1 相同） */
 const V2_DAY = 1051; // 2026-11-17
@@ -1164,7 +1169,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"5bfbba8","at":"2026-11-30 20:56"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"14851e0","at":"2026-11-30 20:59"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -6332,6 +6337,9 @@ VIEWS.settings = {
       <div class="card"><h2>各頁版面</h2><div class="small muted" style="margin-bottom:8px">每一頁標題旁的「⚙ 版面」可以調整該頁卡片的顯示、順序、寬度與欄數（個股、分析、工具的各分頁分開設定）。</div>
         ${Object.keys(p.lay || {}).length ? `<div class="list">${Object.keys(p.lay).map((k) => `<div class="it" style="cursor:default;padding:6px 2px"><div class="l"><div class="t1">${esc((LAY_PAGE_NAMES[k.split(':')[0]] || k) + (k.includes(':') ? ' › ' + k.split(':')[1] : ''))}</div><div class="t2">${(p.lay[k].cols || 2)} 欄 · 隱藏 ${(p.lay[k].hide || []).length} 張</div></div><button class="btn sm" data-layrs="${esc(k)}">恢復預設</button></div>`).join('')}</div>
           <button class="btn sm" id="layAll" style="margin-top:8px">全部恢復預設</button>` : '<div class="small muted">目前沒有自訂的頁面。</div>'}</div>
+      <div class="card"><h2>設定紀錄<span class="r small muted">保留 20 份</span></h2>
+        <div class="small muted">每次變更設定後自動存一份；還原前會先把目前設定存一份，可隨時再還原回來。</div>
+        ${(store.get('prefHist', []) || []).map((x, i) => `<div class="row" style="gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--card2)"><span class="small num" style="flex:1">${new Date(x.t).toLocaleString('zh-TW', { hour12: false })}${x.note ? ' · ' + esc(x.note) : i === 0 ? ' · 目前' : ''}</span>${i === 0 && !x.note ? '' : `<button class="btn sm" data-phr="${i}">還原</button>`}</div>`).join('') || '<div class="small muted" style="margin-top:6px">尚無紀錄</div>'}</div>
       ${aiSettingsHtml()}
       <div class="card" id="rtCard"><h2>即時行情</h2>
         <div class="field"><label>台股盤中來源</label><div class="seg">${opt('twSrc', 'twse', '證交所即時', 'twse')}${opt('twSrc', 'fugle', '富果串流')}</div></div>
@@ -6421,6 +6429,9 @@ VIEWS.settings = {
     if ($('#instBtn')) $('#instBtn').onclick = () => installApp();
     $$('[data-layrs]').forEach((b) => b.onclick = () => { const l = { ...(S.pref.lay || {}) }; delete l[b.dataset.layrs]; S.pref.lay = l; savePref(); route(); });
     if ($('#layAll')) $('#layAll').onclick = () => { delete S.pref.lay; savePref(); route(); };
+    $$('[data-phr]').forEach((b) => b.onclick = () => { const h = store.get('prefHist', []); const x = h[+b.dataset.phr]; if (!x) return;
+      clearTimeout(savePref._t); prefSnap('還原前', true); try { S.pref = JSON.parse(x.p); } catch (e) { return; }
+      store.set('pref', S.pref); prefSnap('已還原 ' + new Date(x.t).toLocaleString('zh-TW', { hour12: false }), true); applyLook(); route(); });
     $('#ex1').onclick = () => exportCsv('trades'); $('#ex2').onclick = () => exportCsv('hold');
     if (!can('BACKUP')) { ['#ex1', '#ex2'].forEach((id) => { $(id).disabled = true; }); $('#ex1').insertAdjacentHTML('afterend', '<span class="small muted">🔒 會員功能（備份與設定檔）</span>'); }
   },
