@@ -621,7 +621,17 @@ async function apPrev(syms) {
 function usSrcNow() { if (!apHas()) return 'yahoo'; if (compOn()) return 'alpaca'; return S.pref.usSrc === 'yahoo' ? 'yahoo' : 'alpaca'; }
 /** 台股報價來源：選富果且有金鑰（或合規模式）時以富果串流為主，否則證交所 */
 function twSrcNow() { return fgWanted() ? 'fugle' : 'twse'; }
-const SRC_NAME = { twse: '證交所', fugle: '富果', yahoo: 'Yahoo', alpaca: 'Alpaca' };
+const SRC_NAME = { twse: '證交所', fugle: '富果', yahoo: 'Yahoo', alpaca: 'Alpaca', finnhub: 'Finnhub' };
+/** Finnhub 備援（自己的金鑰，瀏覽器直接查，不經本站）：Yahoo、Alpaca 都抓不到時才用；免費每分鐘 60 次，同一檔 15 秒內重用 */
+const FH = { c: {} };
+async function fhQuote(sym, key) {
+  const k = key || await aiKeyGet('finnhub'); if (!k || !sym) return null;
+  const c0 = FH.c[sym]; if (!key && c0 && Date.now() - c0.at < 15000) return c0.v;
+  const r = await fetch('https://finnhub.io/api/v1/quote?symbol=' + encodeURIComponent(String(sym).toUpperCase().replace(/-/g, '.')) + '&token=' + encodeURIComponent(k));
+  if (!r.ok) throw Object.assign(new Error(r.status === 401 || r.status === 403 ? '金鑰無效或沒有權限' : r.status === 429 ? '超過每分鐘查詢次數' : 'HTTP ' + r.status), { http: r.status });
+  const j = await r.json(); const v = j && +j.c > 0 ? { price: +j.c, prev: +j.pc || +j.c, open: +j.o || undefined, high: +j.h || undefined, low: +j.l || undefined, time: (+j.t || 0) * 1000 || Date.now(), src: 'finnhub', ext: null } : null;
+  FH.c[sym] = { at: Date.now(), v }; return v;
+}
 function srcTag(q) { return q && SRC_NAME[q.src] ? ' · ' + SRC_NAME[q.src] : ''; }
 async function apQuotes(syms) {
   syms = Array.from(new Set(syms.filter(apOk))); if (!syms.length) return {};
@@ -786,7 +796,8 @@ async function fetchUs(sym, ttl) {
   // 快取：一般依「美股盤中更新頻率」（盤中最多 10 秒），快速模式 1 秒；非交易時段 60 秒
   if (ttl == null) { const k = usPhase().k; ttl = k === 'PRE' || k === 'REG' || k === 'POST' ? Math.min(10, S.pref.usRefresh || S.pref.refresh || 10) : 60; }
   // 盤前／盤後改抓 1 分 K：Yahoo 的 5 分 K 要整根收完才更新，盤前價會 5 分鐘才跳一次（App 用需登入憑證的 v7 報價，網頁無法使用）
-  const ph0 = usPhase().k; const r = await fetchYahoo(sym, '1d', ph0 === 'PRE' || ph0 === 'POST' ? '1m' : '5m', ttl, true); if (!r || !r.meta) return null;
+  const ph0 = usPhase().k; const r = await fetchYahoo(sym, '1d', ph0 === 'PRE' || ph0 === 'POST' ? '1m' : '5m', ttl, true);
+  if (!r || !r.meta) return aiHas('finnhub') && !compOn() ? fhQuote(sym).catch(() => null) : null; // Yahoo（與 Alpaca）都抓不到：Finnhub 備援
   const m = r.meta; const prev = m.chartPreviousClose || m.previousClose;
   const ts = r.timestamp || []; const cl = (r.indicators && r.indicators.quote && r.indicators.quote[0].close) || [];
   const tp = m.currentTradingPeriod || {}; const reg = tp.regular || {}; const pre = tp.pre || {}; const post = tp.post || {};
@@ -1224,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"b3aa26c","at":"2026-11-30 22:16"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"b162668","at":"2026-11-30 22:21"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -6411,6 +6422,11 @@ VIEWS.settings = {
             : `<div class="grid g2" style="gap:6px"><input id="apI" type="password" autocomplete="off" placeholder="API Key ID"><input id="apK" type="password" autocomplete="off" placeholder="Secret Key"></div><div class="row" style="gap:6px;margin-top:6px"><button class="btn sm primary" id="apS">儲存</button><button class="btn sm" id="apT">測試</button></div>`}
           <div class="small muted" style="margin-top:4px">填入自己的 Alpaca 金鑰後：美股盤中以 IEX 逐筆串流即時跳價（免費最多 30 檔，正在看的個股與持股優先）；Yahoo 抓不到時改用 Alpaca；商業合規模式下美股報價與 K 線改用 Alpaca（全市場歷史 K、昨收以官方收盤計算）。免費方案即時價只來自 IEX 一家交易所，可能與全市場略有差異，成交量只是 IEX 的量；同一組金鑰同時只能有一條串流（手機 App 與網頁同時開，後開的一方改用輪詢）。金鑰以瀏覽器加密保存在這台電腦，由瀏覽器直連 Alpaca；瀏覽器擋跨網域查詢時才經本站轉送（不保存、不快取）。<a href="https://app.alpaca.markets/signup" target="_blank" rel="noopener">還沒有金鑰？到 Alpaca 免費註冊 ›</a>（註冊後在 Paper Trading 首頁「API Keys」產生，Secret 只顯示一次）</div>
           <div class="small" id="apR" style="margin-top:4px"></div></div>
+        <div class="field" style="margin-top:10px"><label>Finnhub 美股備援（選填）</label>
+          ${aiHas('finnhub') ? `<div class="row wrap" style="gap:6px"><span class="tag up">已儲存</span><button class="btn sm" id="fhT">測試連線</button><button class="btn sm" id="fhD">清除</button></div>`
+            : `<div class="row" style="gap:6px"><input id="fhK" type="password" autocomplete="off" placeholder="貼上 Finnhub API Key"><button class="btn sm primary" id="fhS">儲存</button><button class="btn sm" id="fhT">測試</button></div>`}
+          <div class="small muted" style="margin-top:4px">Yahoo（與 Alpaca）抓不到某檔時改用 Finnhub 查價（免費每分鐘 60 次，不含盤前盤後）。金鑰以瀏覽器加密保存在這台電腦，直接連 Finnhub、不經本站，也不同步到手機（App 請另外在「設置 › 行情資料來源」填寫）。<a href="https://finnhub.io/register" target="_blank" rel="noopener">還沒有金鑰？到 Finnhub 免費註冊 ›</a></div>
+          <div class="small" id="fhR" style="margin-top:4px"></div></div>
         ${keySrcHtml('fmSrc', !!(S.sk && S.sk.finmind), { auto: '有填自己的 Token 時優先使用，沒填時用系統提供的 Token。', system: '只用系統提供的 Token（經本站查詢並共用快取），不使用下方自己的 Token。', own: '只用下方自己的 Token；沒填時以免費額度查詢。' })}
         <div class="field" style="margin-top:10px"><label>FinMind API Token（選填）</label>
           ${aiHas('finmind') ? `<div class="row wrap" style="gap:6px"><span class="tag up">已儲存</span><button class="btn sm" id="fmT">測試連線</button><button class="btn sm" id="fmD">清除</button></div>`
@@ -6476,6 +6492,11 @@ VIEWS.settings = {
       try { const r = await fetch('/api/fm?ds=TaiwanStockPrice&id=2330&span=7&nc=1', k ? { headers: { 'x-fm-token': k } } : {}); const j = await r.json(); if (j.err) throw new Error(j.err); const l = (j.data || [])[j.data.length - 1];
         o.className = 'small up'; o.textContent = l ? `連線成功：2330 ${l.date} 收 ${l.close}` : '連線成功（查無資料）'; } catch (e) { o.className = 'small down'; o.textContent = '失敗：' + (e.message || e); } };
     if ($('#fgS')) $('#fgS').onclick = async () => { const v = $('#fgK').value.trim(); if (!v) return toast('請先貼上金鑰'); await aiKeySet('fugle', v); FG.authFail = ''; fgStop(''); toast('已儲存富果金鑰'); route(); tick(); };
+    const fhOut = (ok, m) => { const el = $('#fhR'); if (el) { el.textContent = m; el.className = 'small ' + (ok ? 'up' : 'down'); } };
+    if ($('#fhS')) $('#fhS').onclick = async () => { const v = $('#fhK').value.trim(); if (!v) return toast('請先貼上金鑰'); await aiKeySet('finnhub', v); FH.c = {}; toast('已儲存 Finnhub 金鑰'); route(); };
+    if ($('#fhD')) $('#fhD').onclick = async () => { await aiKeySet('finnhub', ''); FH.c = {}; toast('已清除 Finnhub 金鑰'); route(); };
+    if ($('#fhT')) $('#fhT').onclick = async () => { const k = $('#fhK') ? $('#fhK').value.trim() : await aiKeyGet('finnhub'); if (!k) return toast('請先貼上金鑰'); fhOut(true, '測試中…');
+      try { const v = await fhQuote('AAPL', k); fhOut(!!v, v ? '連線成功：AAPL ' + fmt(v.price, 2) : '連線成功，但沒有取得報價'); } catch (e) { fhOut(false, '驗證失敗：' + e.message); } };
     if ($('#fgD')) $('#fgD').onclick = async () => { await aiKeySet('fugle', ''); fgStop(''); toast('已清除富果金鑰'); route(); };
     if ($('#fgT')) $('#fgT').onclick = async () => { const k = $('#fgK') ? $('#fgK').value.trim() : await aiKeyGet('fugle'); if (!k) return toast('請先貼上金鑰'); fgOut(true, '測試中…'); const [ok, msg] = await fgTest(k); fgOut(ok, msg); if (ok) { FG.authFail = ''; } };
     const apOut = (ok, msg) => { const el = $('#apR'); if (el) { el.textContent = msg; el.className = 'small ' + (ok ? 'up' : 'down'); } };
