@@ -617,8 +617,8 @@ async function apPrev(syms) {
   return Object.fromEntries(syms.filter((s) => AP.prev[s]).map((s) => [s, AP.prev[s].c]));
 }
 /** 批次快照：IEX 最新成交＋全市場昨收（漲跌以官方收盤計算；高低量為 IEX 當日 K） */
-/** 美股報價來源：有 Alpaca 金鑰時依「美股盤中來源」選擇（預設 Alpaca；商業合規模式一律 Alpaca），沒金鑰一律 Yahoo */
-function usSrcNow() { if (!apHas()) return 'yahoo'; if (compOn()) return 'alpaca'; return S.pref.usSrc === 'yahoo' ? 'yahoo' : 'alpaca'; }
+/** 美股報價來源：預設 Yahoo（全市場）；有 Alpaca 金鑰且選 Alpaca 時才用 Alpaca（免費方案只有 IEX 一家交易所）；商業合規模式一律 Alpaca */
+function usSrcNow() { if (!apHas()) return 'yahoo'; if (compOn()) return 'alpaca'; return S.pref.usSrc === 'alpaca' ? 'alpaca' : 'yahoo'; }
 /** 台股報價來源：選富果且有金鑰（或合規模式）時以富果串流為主，否則證交所 */
 function twSrcNow() { return fgWanted() ? 'fugle' : 'twse'; }
 const SRC_NAME = { twse: '證交所', fugle: '富果', yahoo: 'Yahoo', alpaca: 'Alpaca', finnhub: 'Finnhub' };
@@ -1235,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"b162668","at":"2026-11-30 22:21"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"866276d","at":"2026-11-30 22:25"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -6410,8 +6410,8 @@ VIEWS.settings = {
       <div class="card" id="rtCard"><h2>即時行情</h2>
         <div class="field"><label>台股盤中來源</label><div class="seg">${opt('twSrc', 'twse', '證交所即時', 'twse')}${opt('twSrc', 'fugle', '富果串流')}</div></div>
         <div class="small text2">${p.twSrc === 'fugle' ? '盤中以富果 WebSocket 串流同步（正在看的個股 → 持股 → 其他自選）；超出方案訂閱上限、未填金鑰或斷線時，自動改用證交所即時。盤後一律用證交所／櫃買收盤資料。' : '盤中使用證交所 MIS 即時行情（上市＋上櫃，依下方頻率更新），免金鑰。要更即時可改用富果串流（需金鑰）。'}</div>
-        <div class="field" style="margin-top:10px"><label>美股盤中來源</label><div class="seg">${opt('usSrc', 'yahoo', 'Yahoo Finance', apHas() ? 'alpaca' : 'yahoo')}${opt('usSrc', 'alpaca', 'Alpaca（自己的金鑰）', apHas() ? 'alpaca' : 'yahoo')}</div></div>
-        <div class="small text2">${!apHas() ? '目前用 Yahoo Finance（免金鑰，經本站轉送）。要選 Alpaca，請先在下方填入自己的 Alpaca 金鑰。' : usSrcNow() === 'alpaca' ? '盤前、盤中、盤後都以自己的 Alpaca 金鑰直接取得（逐筆串流＋快照，資料只在這台瀏覽器）；抓不到的代號改用 Yahoo 補上。' + (compOn() ? '商業合規模式下固定用 Alpaca。' : '') : '以 Yahoo Finance 更新（含盤前盤後）；Yahoo 抓不到時才用 Alpaca 補。'}</div>
+        <div class="field" style="margin-top:10px"><label>美股盤中來源</label><div class="seg">${opt('usSrc', 'yahoo', 'Yahoo Finance', 'yahoo')}${opt('usSrc', 'alpaca', 'Alpaca（自己的金鑰）', 'yahoo')}</div></div>
+        <div class="small text2">${!apHas() ? '目前用 Yahoo Finance（免金鑰，經本站轉送）。要選 Alpaca，請先在下方填入自己的 Alpaca 金鑰。' : usSrcNow() === 'alpaca' ? '盤前、盤中、盤後都以自己的 Alpaca 金鑰直接取得（逐筆串流＋快照，資料只在這台瀏覽器）；抓不到的代號改用 Yahoo 補上。注意：免費方案只有 IEX 一家交易所，成交量約只有全市場的 2～3%，冷門股盤前常沒有成交；一般建議用 Yahoo。' + (compOn() ? '商業合規模式下固定用 Alpaca。' : '') : '以 Yahoo Finance 更新（含盤前盤後）；Yahoo 抓不到時才用 Alpaca 補。'}</div>
         <div class="field" style="margin-top:10px"><label>富果 Fugle API 金鑰（選填）</label>
           ${aiHas('fugle') ? `<div class="row wrap" style="gap:6px"><span class="tag up">已儲存</span><button class="btn sm" id="fgT">測試連線</button><button class="btn sm" id="fgD">清除</button></div>`
             : `<div class="row" style="gap:6px"><input id="fgK" type="password" autocomplete="off" placeholder="貼上富果 API Key"><button class="btn sm primary" id="fgS">儲存</button><button class="btn sm" id="fgT">測試</button></div>`}
