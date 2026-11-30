@@ -464,14 +464,14 @@ const YC = 'https://query1.finance.yahoo.com/v8/finance/chart/';
 function ysym(sym) { return isUs(sym) ? sym : sym + (D.otc(sym) ? '.TWO' : '.TW'); }
 function num(v) { const n = parseFloat(v); return isNaN(n) ? null : n; }
 /** 台股即時（證交所 MIS，上市＋上櫃一次查） */
-async function fetchTw(syms) {
+async function fetchTw(syms, ttl = 5) {
   const out = {};
   if (compOn()) return out;   // 合規模式：盤中即時改由使用者自己的富果金鑰串流
   const chunks = []; for (let i = 0; i < syms.length; i += 30) chunks.push(syms.slice(i, i + 30));
   await Promise.all(chunks.map(async (c) => {
     const ch = c.map((s) => (s === 't00' ? 'tse_t00.tw' : s === 'o00' ? 'otc_o00.tw' : 'tse_' + s + '.tw|otc_' + s + '.tw')).join('|');
     try {
-      const j = await px(MIS + encodeURIComponent(ch), 5);
+      const j = await px(MIS + encodeURIComponent(ch), ttl);
       (j.msgArray || []).forEach((a) => {
         const prev = num(a.y); let z = num(a.z);
         if (z == null) z = num((a.b || '').split('_')[0]) ?? num((a.a || '').split('_')[0]);
@@ -522,7 +522,7 @@ function fgApply(d) {
   q.lu = !!(q.up && Math.abs(price - q.up) < 1e-6); q.ld = !!(q.down && Math.abs(price - q.down) < 1e-6);
   FG.at[sym] = Date.now(); FG.status = '富果串流同步中（' + Object.keys(FG.at).filter((k) => Date.now() - FG.at[k] < 600000).length + ' 檔）';
   // 推播很密時合併成每 3 秒重畫一次
-  if (!fgRT) fgRT = setTimeout(() => { fgRT = 0; softFill(); }, 3000);
+  rtPaint(3000);
 }
 function fgMsg(o) {
   FG.msgs++;
@@ -686,7 +686,7 @@ function apMsg(o) {
     if (q.src === 'alpaca' && q.time && t < q.time) return;
     S.q[sym] = { ...q, price: +o.p, time: t, src: 'alpaca' }; AP.at[sym] = Date.now();
     AP.status = 'Alpaca IEX 逐筆串流同步中（' + AP.subs.size + ' 檔）';
-    if (!apRT) apRT = setTimeout(() => { apRT = 0; softFill(); }, 2000);
+    rtPaint(2000);
   }
 }
 function apConnect(k) {
@@ -734,9 +734,11 @@ async function fetchYahoo(sym, range = '1d', interval = '5m', ttl = 30, prePost 
   } catch (e) {}
   return ap && !compOn() ? apChart(sym, range, interval) : null;
 }
-async function fetchUs(sym) {
+async function fetchUs(sym, ttl) {
   // 含盤前盤後的分時：盤中價看 meta，盤前（04:00–09:30 美東）／盤後（16:00–20:00）取該時段最後一筆成交
-  const r = await fetchYahoo(sym, '1d', '5m', 30, true); if (!r || !r.meta) return null;
+  // 快取：一般依「美股盤中更新頻率」（盤中最多 10 秒），快速模式 1 秒；非交易時段 60 秒
+  if (ttl == null) { const k = usPhase().k; ttl = k === 'PRE' || k === 'REG' || k === 'POST' ? Math.min(10, S.pref.usRefresh || S.pref.refresh || 10) : 60; }
+  const r = await fetchYahoo(sym, '1d', '5m', ttl, true); if (!r || !r.meta) return null;
   const m = r.meta; const prev = m.chartPreviousClose || m.previousClose;
   const ts = r.timestamp || []; const cl = (r.indicators && r.indicators.quote && r.indicators.quote[0].close) || [];
   const tp = m.currentTradingPeriod || {}; const reg = tp.regular || {}; const pre = tp.pre || {}; const post = tp.post || {};
@@ -1169,7 +1171,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"14851e0","at":"2026-11-30 20:59"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"4ea89a5","at":"2026-11-30 21:34"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2481,7 +2483,7 @@ VIEWS.s = {
         ${q.lu ? '<span class="tag up">漲停</span>' : q.ld ? '<span class="tag down">跌停</span>' : ''}</div>${us ? extHtml(q, true) : ''}${us && !/^\^|=|-USD$/.test(sym) ? '<div style="margin-top:6px">' + usSessLine() + '</div>' : ''}</div>
       <div class="grid g4" style="flex:1;min-width:280px;gap:8px">
         ${[['開盤', fmtPrice(q.open, us)], ['最高', fmtPrice(q.high, us)], ['最低', fmtPrice(q.low, us)], ['昨收', fmtPrice(q.prev, us)],
-           ['成交量', q.volLots != null ? fmtInt(q.volLots) + ' 張' : fmtVol(q.vol)], ['漲停', fmtPrice(q.up, us)], ['跌停', fmtPrice(q.down, us)], ['更新', q.time ? hm(q.time) : '—']]
+           ['成交量', q.volLots != null ? fmtInt(q.volLots) + ' 張' : fmtVol(q.vol)], ['漲停', fmtPrice(q.up, us)], ['跌停', fmtPrice(q.down, us)], ['更新', (q.ext && q.ext.time > (q.time || 0)) ? hm(q.ext.time) + ' ' + q.ext.label : q.time ? hm(q.time) : '—']]
           .map(([k, v]) => `<div><div class="small muted">${k}</div><div class="num">${v}</div></div>`).join('')}</div></div></div>`;
   },
   signals() {
@@ -6362,6 +6364,8 @@ VIEWS.settings = {
           <div class="small" id="fmR" style="margin-top:4px"></div></div>
         <div class="field"><label>台股盤中更新頻率（證交所）</label><div class="seg">${opt('refresh', 5, '5 秒')}${opt('refresh', 10, '10 秒', 10)}${opt('refresh', 30, '30 秒')}${opt('refresh', 60, '1 分鐘')}</div></div>
         <div class="field"><label>美股盤中更新頻率（Yahoo Finance）</label><div class="seg">${opt('usRefresh', 0, '與台股相同', 0)}${opt('usRefresh', 30, '30 秒')}${opt('usRefresh', 60, '1 分鐘')}${opt('usRefresh', 300, '5 分鐘')}</div></div>
+        <div class="field"><label>盤中跳動（目前畫面的個股）</label><div class="seg">${opt('rtFast', '', '依上方頻率', '')}${opt('rtFast', '0.5', '每 0.5 秒')}${opt('rtFast', 'live', '立即更新')}</div>
+          <div class="small muted" style="margin-top:4px">「每 0.5 秒」：目前畫面的個股（個股頁 1 檔、其他頁最多 20 檔；美股最多 5 檔）每 0.5 秒查一次，價格有變才重畫。「立即更新」：富果／Alpaca 串流一收到成交就畫，沒有串流的檔則上一筆回來就查下一筆。報價實際更新速度仍受資料來源限制（證交所約 5 秒一筆；Yahoo 美股約數秒；逐筆即時需富果或 Alpaca 金鑰），流量與耗電較高。只在台股盤中、美股盤前／盤中／盤後執行。</div></div>
         <div class="field"><label>分頁在背景時</label><div class="seg">${opt('bgRefresh', '', '暫停更新（省流量）', '')}${opt('bgRefresh', '1', '持續更新（提醒不漏）')}</div></div>
         <div class="tile small" style="margin-top:6px"><div><b>目前狀態</b></div><div class="text2" id="rtSt" style="white-space:pre-line">${esc(rtStatusText())}</div></div>
         <div class="row wrap" style="margin-top:8px;gap:6px"><button class="btn sm" id="rtNow">立即更新行情</button><a class="btn sm" href="#/diag">資料來源診斷</a></div>
@@ -8758,8 +8762,45 @@ async function tick() {
   try { checkAlerts(); } catch (e) {}
   softFill();
 }
-/** 重畫目前頁面的動態內容（打字中、對話框開啟或拖曳時略過） */
-function softFill() {
+// ───────── 盤中即時跳動（設定 › 即時行情 › 盤中跳動）：''＝依更新頻率、'0.5'＝每 0.5 秒、'live'＝立即 ─────────
+/** 台股盤中或美股盤前／盤中／盤後（畫面上有美股時）視為開盤，用盤中頻率 */
+function mktOpen(syms) {
+  if (twOpen()) return true; const k = usPhase().k; if (k !== 'PRE' && k !== 'REG' && k !== 'POST') return false;
+  const ss = syms || (cur ? cur.syms() : []); return ss.some((x) => isUs(x)) || holdings().some((h) => isUs(h.symbol));
+}
+function rtMode() { const v = S.pref.rtFast; return v === 'live' || v === '0.5' ? v : ''; }
+/** 串流推播重畫：一般模式合併（台股 3 秒、美股 2 秒），0.5 秒模式每 0.5 秒，立即模式下一個畫格就畫 */
+let rtPT = 0, rtPF = 0;
+function rtPaint(ms) {
+  const m = rtMode();
+  if (m === 'live') { if (!rtPF) rtPF = requestAnimationFrame(() => { rtPF = 0; softFill(true); }); return; }
+  if (!rtPT) rtPT = setTimeout(() => { rtPT = 0; softFill(m === '0.5'); }, m === '0.5' ? 500 : ms);
+}
+/** 快速輪詢：只查目前畫面的個股（個股頁 1 檔，其餘頁最多 20 檔）；上一輪回來才發下一輪，不會堆積；有串流的檔不另輪詢 */
+async function rtFastLoop() {
+  if (S._rtLoop) return; S._rtLoop = true;
+  while (S.session) {
+    const m = rtMode(); const t0 = Date.now();
+    if (!m || (document.hidden && S.pref.bgRefresh !== '1') || !cur) { await new Promise((r) => setTimeout(r, 1000)); continue; }
+    const syms = Array.from(new Set(cur.syms())).filter((x) => x && !fgFresh(x) && !(isUs(x) && apFresh(x))).slice(0, 20);
+    if (syms.length && mktOpen(syms)) {
+      try {
+        const tw = syms.filter((x) => !isUs(x) && twOpen()); const us = syms.filter((x) => isUs(x)).slice(0, 5);
+        const [twq, usq] = await Promise.all([tw.length ? fetchTw(tw, 1) : {}, Promise.all(us.map(async (x) => [x, await fetchUs(x, 1)]))]);
+        Object.entries(twq).forEach(([k, v]) => { if (!fgFresh(k)) S.q[k] = { ...(S.q[k] || {}), ...v, src: 'twse' }; });
+        usq.forEach(([k, v]) => { if (v && !apFresh(k)) S.q[k] = { ...(S.q[k] || {}), ...v }; });
+        softFill(true);
+      } catch (e) {}
+    }
+    const gap = m === 'live' ? 250 : 500; await new Promise((r) => setTimeout(r, Math.max(0, gap - (Date.now() - t0)) + (syms.length && mktOpen(syms) ? 0 : 1000)));
+  }
+  S._rtLoop = false;
+}
+/** 價格指紋：快速模式下價格沒變就不重畫，省電、不閃 */
+function rtSig() { if (!cur) return ''; return cur.syms().slice(0, 40).map((k) => { const q = S.q[k] || {}; const e = q.ext || {}; return k + q.price + '|' + q.time + '|' + q.vol + '|' + e.price; }).join(';'); }
+/** 重畫目前頁面的動態內容（打字中、對話框開啟或拖曳時略過）；quick＝快速模式，價格沒變就略過 */
+function softFill(quick) {
+  if (quick) { const sg = rtSig(); if (sg === S._rtSig) return; S._rtSig = sg; }
   const ae = document.activeElement;
   const typing = ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && $('#dyn') && $('#dyn').contains(ae);
   if (cur && !$('.modal-bg') && !typing && !S.dragging) { try { cur.fill(); } catch (e) {} }
@@ -8783,7 +8824,8 @@ async function start(meResp) {
   await route();
   riskAck();
   tick();
-  S.timers.push(setInterval(() => { if (Date.now() - (S.lastTick || 0) >= (twOpen() ? (S.pref.refresh || 10) : 60) * 1000 - 500) tick(); }, 5000));
+  S.timers.push(setInterval(() => { if (Date.now() - (S.lastTick || 0) >= (mktOpen() ? (S.pref.refresh || 10) : 60) * 1000 - 500) tick(); }, 5000));
+  rtFastLoop();
   // 每分鐘檢查雲端是否有手機的新變更；每 10 分鐘確認登入狀態
   S.timers.push(setInterval(async () => { if (!autoSync() || document.hidden || S.syncing) return; try { if ((await pull()) === 'applied' && cur) route(); } catch (e) {} }, 60000));
   S.timers.push(setInterval(async () => { try { const m = await api('me', { session: S.session, web: true }); if (m.kicked) logout('你的帳號已在其他瀏覽器登入，這裡已自動登出'); else { S.me = m; S.code = m.code ? await verifyCode(m.code) : null; } } catch (e) {} }, 600000));
