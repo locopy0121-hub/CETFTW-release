@@ -1235,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"f8c2dca","at":"2026-12-01 18:46"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"1963f5b","at":"2026-12-01 18:55"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -4703,8 +4703,10 @@ function dashInject() {
 .dc .hd .r{margin-left:auto;font-size:12px;color:var(--muted);font-weight:500;cursor:pointer}.dc .big{font-size:22px;font-weight:700;line-height:1.2;white-space:nowrap}.dc .sm{font-size:12px;color:var(--muted)}
 .dc svg.dch{display:block;width:100%;height:auto}.dc .lg{display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--muted)}.dc .lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .dc .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}.dc .kv b{font-weight:600;text-align:right}.dc .ls{display:flex;flex-direction:column;gap:5px;font-size:13px}.dc .ls>div{display:flex;gap:8px;align-items:baseline;min-width:0}
-.dc .ls .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dc .ls a{color:var(--text)}.dc.lk{opacity:.75}
-@media (max-width:560px){.dgrid{grid-template-columns:1fr;gap:10px}.dc{padding:11px 12px}}`;
+.dc .ls .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dc .ls a{color:var(--text)}.dc.lk{opacity:.75}.dc{position:relative}.dtip{position:absolute;z-index:5;pointer-events:none;background:var(--text);color:var(--card);border-radius:8px;padding:5px 8px;font-size:11.5px;line-height:1.45;white-space:nowrap;box-shadow:0 4px 14px #0003}
+.dkpi{grid-column:1/-1;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.dkpi>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:0}.dkpi .k{font-size:11.5px;color:var(--muted)}.dkpi .v{font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dkpi .s{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dnav{grid-column:1/-1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.dnav::-webkit-scrollbar{display:none}.dnav button{flex:none}.dc .seg button{padding:2px 8px;font-size:11.5px}
+@media (max-width:560px){.dgrid{grid-template-columns:1fr;gap:10px}.dc{padding:11px 12px}.dkpi{grid-template-columns:repeat(3,1fr);gap:6px}.dkpi>div{padding:6px 8px}.dkpi .v{font-size:15px}.dkpi .k,.dkpi .s{font-size:10.5px}}`;
   document.head.appendChild(el);
 }
 /** SVG 圖表（長條＋折線＋水平參考線）；主軸刻度在右、副軸（r:true 的折線）刻度在左 */
@@ -4726,11 +4728,17 @@ function dChart(o) {
   for (let i = 0; i < n; i++) { let p = 0, m = 0; bars.forEach((b, j) => { const v = b.v[i]; if (v == null || !isFinite(v)) return; const col = typeof b.c === 'function' ? b.c(v, i) : b.c;
     let y1, y2; if (o.stack) { if (v >= 0) { y1 = y(p + v); y2 = y(p); p += v; } else { y1 = y(m); y2 = y(m + v); m += v; } } else { y1 = y(Math.max(v, 0)); y2 = y(Math.min(v, 0)); }
     const x0 = o.stack || bars.length === 1 ? xc(i) - bw / 2 : padL + slot * i + slot * 0.1 + bw * j; s += `<rect x="${x0.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.8, y2 - y1).toFixed(1)}" fill="${col}"/>`; }); }
-  hl.forEach((h) => { const yy = y(h.v); s += `<line x1="${padL}" x2="${W - padR}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${h.c}" stroke-dasharray="4 3" stroke-width="1"/>${h.t ? `<text x="${padL + 2}" y="${(yy - 2).toFixed(1)}" fill="${h.c}">${esc(h.t)}</text>` : ''}`; });
+  const hy = hl.map((h, k) => ({ k, y: y(h.v) })).sort((a, b) => a.y - b.y); for (let k = 1; k < hy.length; k++) if (hy[k].y - hy[k - 1].y < 11) hy[k].y = hy[k - 1].y + 11; const ty = {}; hy.forEach((o2) => { ty[o2.k] = Math.max(top + 9, o2.y); });
+  hl.forEach((h, k) => { const yy = y(h.v); s += `<line x1="${padL}" x2="${W - padR}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${h.c}" stroke-dasharray="4 3" stroke-width="1"/>`; });
+  hl.forEach((h, k) => { if (h.t) s += `<text x="${W - padR - 3}" y="${(ty[k] - 2).toFixed(1)}" fill="${h.c}" text-anchor="end" paint-order="stroke" stroke="var(--card)" stroke-width="3">${esc(h.t)}</text>`; });
   lines.forEach((l) => { const yy = l.r ? yr : y; const pts = []; l.v.forEach((v, i) => { if (v != null && isFinite(v)) pts.push(xc(i).toFixed(1) + ',' + yy(v).toFixed(1)); });
     if (l.fill && pts.length > 1) s += `<polygon points="${pts[0].split(',')[0]},${top + ph} ${pts.join(' ')} ${pts[pts.length - 1].split(',')[0]},${top + ph}" fill="${l.c}" opacity=".12"/>`;
     s += `<polyline points="${pts.join(' ')}" fill="none" stroke="${l.c}" stroke-width="${l.w || 1.6}"${l.dash ? ' stroke-dasharray="4 3"' : ''}/>`; if (l.dot) pts.forEach((p) => { const [a, b] = p.split(','); s += `<circle cx="${a}" cy="${b}" r="1.8" fill="${l.c}"/>`; }); });
   const xl = o.xl || ((i) => o.labels[i]); [0, Math.floor((n - 1) / 2), n - 1].forEach((i, k) => { s += `<text x="${xc(i).toFixed(1)}" y="${H - 4}" text-anchor="${k === 0 ? 'start' : k === 2 ? 'end' : 'middle'}">${esc(String(xl(i)))}</text>`; });
+  s += `<line class="dcx" x1="0" x2="0" y1="${top}" y2="${top + ph}" stroke="var(--muted)" stroke-width=".8" stroke-dasharray="2 2" visibility="hidden"/>`;
+  const fv = (sr, v) => (v == null || !isFinite(v) ? '—' : sr.f ? sr.f(v) : sr.r ? fr(v) : fl(v));
+  for (let i = 0; i < n; i++) { const tp = [String(o.labels[i])].concat(bars.filter((b) => b.n).map((b) => b.n + '：' + fv(b, b.v[i])), lines.filter((l) => l.n).map((l) => l.n + '：' + fv(l, l.v[i])));
+    if (tp.length > 1) s += `<rect x="${(padL + slot * i).toFixed(1)}" y="${top}" width="${slot.toFixed(2)}" height="${ph}" fill="transparent" data-x="${xc(i).toFixed(1)}" data-tp="${esc(tp.join('|'))}"/>`; }
   return s + '</svg>';
 }
 const dLg = (l) => `<div class="lg">${l.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
@@ -4769,11 +4777,25 @@ Object.assign(VIEWS.s, {
     add('我的', 'my', '我的持股', 'ov', '', '');
     const links = [['hold', '成分股', etf], ['fin', '財務', us && !etf], ['chip', '持股結構', us], ['co', '公司資料', true], ['talk', '討論區', true]].filter(([t, , ok]) => ok && tabs.includes(t));
     const secs = Array.from(new Set(T.map((t) => t.sec))); const lock = (t) => t.perm && !can(t.perm);
-    si.innerHTML = `<div class="small muted" style="grid-column:1/-1">${esc(D.name(sym))} 的各項圖表彙整；點任一張卡看該圖表的完整內容。僅為依規則計算的分析結果，不代表任何買賣建議。</div>` +
-      secs.map((s, i) => `<div class="dsec">${s}</div><div class="dgrid" id="dgrid${i}">${T.filter((t) => t.sec === s).map((t) => `<div class="dc${t.full ? ' full' : ''}${lock(t) ? ' lk' : ''}" data-dt="${t.id}"><div class="hd"><span>${t.k}</span><span class="r">${t.full ? '開啟個股頁 ›' : '詳細 ›'}</span></div><div class="bd">${lock(t) ? '<div class="sm">🔒 會員功能</div>' : t.id === 'k' ? '<div class="chart-wrap" id="dK"><canvas></canvas><div class="chart-tip"></div></div><div class="sm" id="dKm"></div>' : '<div class="sm">讀取中…</div>'}</div></div>`).join('')}</div>`).join('') +
+    const KP = [['px', '現價'], ['vr', '量比（5 日）'], ['p52', '52 週位置'], ['bias', '月線乖離'], ['vo', '20 日波動'], ['adv', '綜合評估']].concat(!us && !etf ? [['per', '本益比']] : [], [['yld', '殖利率']]);
+    const KR = [['1M', 22], ['3M', 66], ['6M', 125], ['1Y', 250]]; const kr = KR.find((x) => x[0] === S.pref.dashKr) || KR[innerWidth < 560 ? 1 : 2];
+    si.innerHTML = `<div class="small muted" style="grid-column:1/-1">${esc(D.name(sym))} 的各項圖表彙整；點圖表看各日數值，點卡片其他位置或「詳細 ›」看完整內容。僅為依規則計算的分析結果，不代表任何買賣建議。</div>` +
+      `<div class="dkpi" id="dkpi">${KP.map(([k, n]) => `<div data-kp="${k}"><div class="k">${n}</div><div class="v num">…</div><div class="s"></div></div>`).join('')}</div>` +
+      (secs.length > 2 ? `<div class="dnav">${secs.map((s, i) => `<button class="btn sm" data-dj="${i}">${s}</button>`).join('')}</div>` : '') +
+      secs.map((s, i) => `<div class="dsec" id="dsec${i}">${s}</div><div class="dgrid" id="dgrid${i}">${T.filter((t) => t.sec === s).map((t) => `<div class="dc${t.full ? ' full' : ''}${lock(t) ? ' lk' : ''}" data-dt="${t.id}"><div class="hd"><span>${t.k}</span><span class="r">${t.full ? '開啟個股頁 ›' : '詳細 ›'}</span></div><div class="bd">${lock(t) ? '<div class="sm">🔒 會員功能</div>' : t.id === 'k' ? '<div class="seg" id="dKr" style="align-self:flex-start">' + KR.map(([k]) => `<button data-kr="${k}" class="${k === kr[0] ? 'on' : ''}">${k}</button>`).join('') + '</div><div class="chart-wrap" id="dK"><canvas></canvas><div class="chart-tip"></div></div><div class="sm" id="dKm"></div>' : '<div class="sm">讀取中…</div>'}</div></div>`).join('')}</div>`).join('') +
       (links.length ? `<div class="dsec">其他</div><div class="row wrap" style="grid-column:1/-1;gap:8px">${links.map(([t, k]) => `<button class="btn sm" data-dl="${t}">${k} ›</button>`).join('')}</div>` : '') +
       `<div class="small muted" style="grid-column:1/-1">模擬結果不代表未來表現。</div>`;
-    $$('[data-dt]', si).forEach((x) => x.onclick = (ev) => { if (ev.target.closest('a,.chart-wrap')) return; const t = T.find((o) => o.id === x.dataset.dt); if (t) dashGo(this, t.tab, t.anchor); });
+    // 圖表提示：滑鼠移過／手指點圖表顯示該日數值（點圖表不跳頁）
+    let pt = 'mouse'; const tipOff = () => { $$('.dtip', si).forEach((e) => e.remove()); $$('.dcx', si).forEach((e) => e.setAttribute('visibility', 'hidden')); };
+    const tipOn = (r) => { const svg = r.ownerSVGElement, card = svg.closest('.dc'); if (!card) return; let tp = card.querySelector('.dtip'); if (!tp) { tipOff(); tp = document.createElement('div'); tp.className = 'dtip'; card.appendChild(tp); }
+      tp.innerHTML = r.dataset.tp.split('|').map((x, i) => (i ? esc(x) : '<b>' + esc(x) + '</b>')).join('<br>'); const cx = svg.querySelector('.dcx'); if (cx) { cx.setAttribute('x1', r.dataset.x); cx.setAttribute('x2', r.dataset.x); cx.setAttribute('visibility', 'visible'); }
+      const sb = svg.getBoundingClientRect(), cb = card.getBoundingClientRect(), px = sb.left - cb.left + (+r.dataset.x) / 360 * sb.width;
+      tp.style.top = (sb.top - cb.top + 4) + 'px'; tp.style.left = Math.max(4, Math.min(cb.width - tp.offsetWidth - 4, px + 10 + tp.offsetWidth > cb.width ? px - tp.offsetWidth - 10 : px + 10)) + 'px'; };
+    si.onpointerdown = (e) => { pt = e.pointerType || 'mouse'; };
+    si.onpointermove = (e) => { const r = e.target.closest && e.target.closest('rect[data-tp]'); if (r) tipOn(r); else if (pt === 'mouse') tipOff(); };
+    si.onpointerleave = () => tipOff();
+    $$('[data-dj]', si).forEach((x) => x.onclick = () => { const e = $('#dsec' + x.dataset.dj); const h = $('#shd'); if (e) window.scrollTo({ top: e.getBoundingClientRect().top + window.scrollY - (h ? h.offsetHeight : 0) - 10, behavior: 'smooth' }); });
+    $$('[data-dt]', si).forEach((x) => x.onclick = (ev) => { if (ev.target.closest('a,.chart-wrap,.seg')) return; const r = ev.target.closest('rect[data-tp]'); if (r && pt !== 'mouse') { tipOn(r); return; } tipOff(); const t = T.find((o) => o.id === x.dataset.dt); if (t) dashGo(this, t.tab, t.anchor); });
     $$('[data-dl]', si).forEach((x) => x.onclick = () => dashGo(this, x.dataset.dl, ''));
     const kh = $('[data-dt="k"] .hd .r', si); if (kh) kh.onclick = () => dashGo(this, 'ov', '');
     if (this._dashY != null) { const y = this._dashY; this._dashY = null; setTimeout(() => window.scrollTo({ top: y }), 30); }
@@ -4781,6 +4803,9 @@ Object.assign(VIEWS.s, {
     const on = (id) => T.some((t) => t.id === id && !lock(t));
     const fail = (id) => () => set(id, '<div class="sm">暫時無法取得</div>');
     const md = (d) => String(d).slice(5, 10).replace('-', '/');
+    const kp = (k, v, s, c) => { if (!cur()) return; const e = $(`[data-kp="${k}"]`, si); if (!e) return; e.querySelector('.v').className = 'v num ' + (c || ''); e.querySelector('.v').innerHTML = v; e.querySelector('.s').innerHTML = s || ''; };
+    { const pc = q.price && q.prev ? (q.price / q.prev - 1) * 100 : null; kp('px', q.price ? fmtPrice(q.price, us) : '—', pc != null ? fmtSigned(q.price - q.prev, 2) + '（' + fmtPct(pc) + '）' : '', cls(pc)); }
+    if (!on('per')) kp('per', can('STOCKPRO') ? '—' : '🔒', can('STOCKPRO') ? '' : '會員功能');
     const kv = (a) => `<div class="kv">${a.map(([k, v, c]) => `<span class="sm">${k}</span><b class="num ${c || ''}">${v}</b>`).join('')}</div>`;
     // 我的持股
     if (on('my')) { const h = holdings().find((x) => x.symbol === sym); const fx = us ? usdTwd() : 1;
@@ -4788,23 +4813,32 @@ Object.assign(VIEWS.s, {
         set('my', `<div class="big num ${cls(mv - cost)}">${fmtSigned(mv - cost)}</div>` + kv([['股數', fmt(h.shares, h.shares % 1 ? 2 : 0)], ['均價', fmtPrice(h.avgCost, us)], ['現價', q.price ? fmtPrice(q.price, us) : '—'], ['報酬率', fmtPct(pct), cls(pct)], ['市值（台幣）', fmtInt(mv)]])); }
       else set('my', `<div class="big muted">未持有</div><div class="sm">${D.trades().filter((t) => t.s === sym).length} 筆交易紀錄</div>`); }
     // 綜合評估：分數量表＋主要指標貢獻
+    if (can('KLINE')) entryAdviceCached(sym).then((a) => a && kp('adv', `<span style="color:${advColor(a.level)}">${esc(a.label)}</span>`, a.score + ' 分・信心 ' + a.confidence + '%')).catch(() => kp('adv', '—')); else kp('adv', '🔒', '會員功能');
     if (on('adv')) entryAdviceCached(sym).then((a) => { if (!a) return set('adv', '<div class="sm">資料不足</div>'); const col = advColor(a.level); const top = a.src.slice(0, 6);
       set('adv', `<div class="row" style="gap:12px;align-items:center">${dGauge(a.score, col)}<div><div class="big" style="color:${col}">${esc(a.label)}</div><div class="sm">信心 ${a.confidence}%・${a.src.length} 項指標</div></div></div>` +
         `<div class="ls">${top.map((x) => { const w = Math.abs(x.score) / 2 * 50; return `<div><span class="t">${esc(x.name)}</span><span style="width:110px;height:8px;background:var(--card2);border-radius:4px;position:relative;flex:none"><span style="position:absolute;top:0;bottom:0;${x.score >= 0 ? 'left:50%' : 'right:50%'};width:${w}%;background:${x.score > 0 ? UP : x.score < 0 ? DN : 'var(--muted)'};border-radius:4px"></span></span><span class="num sm" style="width:34px;text-align:right">${x.score > 0 ? '+' : ''}${(Math.round(x.score * 10) / 10)}</span></div>`; }).join('')}</div>`); }).catch(fail('adv'));
     // 日 K：主圖、三環、K 線訊號、區間報酬、三關價
     if (on('k') || on('rg') || on('ka') || on('lv') || on('rt')) (async () => {
       const b = await liveBars(sym, '2y'); if (!cur()) return;
-      if (!b || b.length < 2) { ['k', 'rg', 'ka', 'lv', 'rt'].forEach((id) => on(id) && id !== 'k' && set(id, '<div class="sm">歷史資料不足</div>')); return; }
+      if (!b || b.length < 2) { ['k', 'rg', 'ka', 'lv', 'rt'].forEach((id) => on(id) && id !== 'k' && set(id, '<div class="sm">歷史資料不足</div>')); ['vr', 'p52', 'bias', 'vo'].forEach((k) => kp(k, '—')); return; }
       const cl = b.map((x) => x.c); const price = q.price || cl[cl.length - 1]; let kl = null; try { kl = keyLevelsOf(b, sym); } catch (e) {}
+      { const vs = b.map((x) => x.v || 0), v5 = vs.slice(-6, -1), av = v5.length ? v5.reduce((a, x) => a + x, 0) / v5.length : 0, vr = av ? vs[vs.length - 1] / av : null;
+        kp('vr', vr != null ? vr.toFixed(2) + ' 倍' : '—', '今量 ' + fmtInt(vs[vs.length - 1]) + (us ? ' 股' : ' 張'), vr >= 1.5 ? 'up' : '');
+        const y1 = b.slice(-250), H52 = Math.max(...y1.map((x) => x.h)), L52 = Math.min(...y1.map((x) => x.l)), ps = H52 > L52 ? (price - L52) / (H52 - L52) * 100 : 50;
+        kp('p52', ps.toFixed(0) + '%', '高 ' + fmtPrice(H52, us) + '・低 ' + fmtPrice(L52, us));
+        if (cl.length >= 20) { const m20 = cl.slice(-20).reduce((a, x) => a + x, 0) / 20, bi = (price / m20 - 1) * 100; kp('bias', fmtPct(bi, 1), 'MA20 ' + fmtPrice(m20, us), cls(bi));
+          const rs = cl.slice(-21).map((x, i, a) => (i ? Math.log(x / a[i - 1]) : null)).filter((x) => x != null), mu = rs.reduce((a, x) => a + x, 0) / rs.length, sd = Math.sqrt(rs.reduce((a, x) => a + (x - mu) ** 2, 0) / Math.max(1, rs.length - 1));
+          kp('vo', (sd * Math.sqrt(252) * 100).toFixed(1) + '%', '年化標準差'); } else { kp('bias', '—'); kp('vo', '—'); } }
       if (on('k')) { const w = $('#dK'); if (w) { const sub = can('CHART') ? (S.pref.sub || 'MACD') : null;
-        drawChart(w, b, { key: sym + 'dash', count: Math.min(innerWidth < 560 ? 60 : 120, b.length), mas: [5, 10, 20, 60], boll: can('CHART'), pats: can('KLINE'), levels: can('CHART') && kl ? kl.lv : null, sub, H: sub ? 460 : 340 });
+        const dk = (n) => drawChart(w, b, { key: sym + 'dash' + n, count: Math.min(n, b.length), mas: [5, 10, 20, 60], boll: can('CHART'), pats: can('KLINE'), levels: can('CHART') && kl ? kl.lv : null, sub, H: sub ? 460 : 340 }); dk(kr[1]);
+        $$('[data-kr]', si).forEach((x) => x.onclick = () => { const r2 = KR.find((o2) => o2[0] === x.dataset.kr); S.pref.dashKr = r2[0]; savePref(); $$('[data-kr]', si).forEach((o2) => o2.classList.toggle('on', o2 === x)); dk(r2[1]); });
         const m = $('#dKm'); if (m) m.textContent = 'MA5／10／20／60' + (can('CHART') ? '・布林通道・三關價・' + sub : '') + '；滾輪縮放、拖曳平移'; } }
       if (on('rt')) { const P = [['1 週', 5], ['1 月', 20], ['3 月', 60], ['6 月', 120], ['1 年', 250]].map(([k, n]) => [k, cl.length > n ? (price / cl[cl.length - 1 - n] - 1) * 100 : null]).filter((x) => x[1] != null);
         const mx = Math.max(1, ...P.map((x) => Math.abs(x[1])));
         set('rt', `<div class="ls">${P.map(([k, v]) => `<div><span style="width:36px" class="sm">${k}</span><span style="flex:1;height:14px;position:relative;background:var(--card2);border-radius:4px"><span style="position:absolute;top:0;bottom:0;${v >= 0 ? 'left:50%' : 'right:50%'};width:${Math.abs(v) / mx * 50}%;background:${v >= 0 ? UP : DN};border-radius:4px"></span></span><span class="num ${cls(v)}" style="width:62px;text-align:right">${fmtPct(v, 1)}</span></div>`).join('')}</div>` +
-          dChart({ labels: b.slice(-120).map((x) => x.d), lines: [{ v: cl.slice(-120), c: 'var(--primary)', fill: true }], H: 110, fl: (v) => fmtPrice(v, us) })); }
+          dChart({ labels: b.slice(-120).map((x) => x.d), lines: [{ v: cl.slice(-120), c: 'var(--primary)', fill: true, n: '收盤' }], H: 110, fl: (v) => fmtPrice(v, us) })); }
       if (on('lv')) { if (!kl) set('lv', '<div class="sm">資料不足</div>'); else { const bs = b.slice(-60);
-        set('lv', dChart({ labels: bs.map((x) => x.d), lines: [{ v: bs.map((x) => x.c), c: 'var(--text)' }], hl: kl.lv.map((x) => ({ v: x.v, c: x.col || 'var(--muted)', t: x.label + ' ' + fmtPrice(x.v) })), H: 150, fl: (v) => fmtPrice(v, us) }) +
+        set('lv', dChart({ labels: bs.map((x) => x.d), lines: [{ v: bs.map((x) => x.c), c: 'var(--text)', n: '收盤' }], hl: kl.lv.map((x) => ({ v: x.v, c: x.col || 'var(--muted)', t: x.label + ' ' + fmtPrice(x.v) })), H: 150, fl: (v) => fmtPrice(v, us) }) +
           kv(kl.lv.map((x) => [x.label, fmtPrice(x.v), price >= x.v ? 'up' : 'down']).concat([['現價', fmtPrice(price, us)]]))); } }
       if (b.length < 60) { ['rg', 'ka'].forEach((id) => on(id) && set(id, '<div class="sm">歷史資料不足 60 根</div>')); return; }
       const tickOf = (p) => (us ? 0.01 : twTick(p, etf));
@@ -4840,35 +4874,37 @@ Object.assign(VIEWS.s, {
       rows.forEach((o) => { const g = /^Foreign/.test(o.name) ? 0 : /^Investment_Trust/.test(o.name) ? 1 : /^Dealer/.test(o.name) ? 2 : -1; if (g < 0) return; (by[o.date] = by[o.date] || [0, 0, 0])[g] += ((+o.buy || 0) - (+o.sell || 0)) / 1000; });
       const ds = Object.keys(by).sort().slice(-20); if (!ds.length) return set('ins', '<div class="sm">尚無資料</div>');
       const G = [0, 1, 2].map((g) => ds.map((k) => Math.round(by[k][g]))); const sum = (a, n) => a.slice(-n).reduce((s, x) => s + x, 0); const C = ['#3b82f6', '#f59e0b', '#a855f7'], N = ['外資', '投信', '自營'];
-      set('ins', dChart({ labels: ds, bars: G.map((v, g) => ({ v, c: C[g] })), stack: true, H: 150, xl: (i) => md(ds[i]) }) + dLg(N.map((n, g) => [C[g], n])) +
+      set('ins', dChart({ labels: ds, bars: G.map((v, g) => ({ v, c: C[g], n: N[g], f: (x) => fmtSigned(x) + ' 張' })), stack: true, H: 150, xl: (i) => md(ds[i]) }) + dLg(N.map((n, g) => [C[g], n])) +
         `<div class="kv" style="grid-template-columns:auto 1fr 1fr"><span class="sm">張</span><b class="sm">近 5 日</b><b class="sm">近 20 日</b>${G.map((v, g) => `<span class="sm">${N[g]}</span><b class="num ${cls(sum(v, 5))}">${fmtSigned(sum(v, 5))}</b><b class="num ${cls(sum(v, 20))}">${fmtSigned(sum(v, 20))}</b>`).join('')}</div>`); }).catch(fail('ins'));
     if (on('mg')) fmGet('TaiwanStockMarginPurchaseShortSale', sym, 110).then((rows) => { const ms = rows.slice().sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-60); if (!ms.length) return set('mg', '<div class="sm">尚無資料</div>');
       const m = ms.map((x) => +x.MarginPurchaseTodayBalance || 0), s = ms.map((x) => +x.ShortSaleTodayBalance || 0); const m0 = m[m.length - 1], s0 = s[s.length - 1];
-      set('mg', dChart({ labels: ms.map((x) => x.date), bars: [{ v: s, c: '#22c55e88' }], lines: [{ v: m, c: '#ef4444', r: true }], H: 150, xl: (i) => md(ms[i].date), fr: (v) => fmtInt(v) }) + dLg([['#ef4444', '融資餘額（左軸，張）'], ['#22c55e88', '融券餘額（右軸，張）']]) +
+      set('mg', dChart({ labels: ms.map((x) => x.date), bars: [{ v: s, c: '#22c55e88', n: '融券', f: (x) => fmtInt(x) + ' 張' }], lines: [{ v: m, c: '#ef4444', r: true, n: '融資', f: (x) => fmtInt(x) + ' 張' }], H: 150, xl: (i) => md(ms[i].date), fr: (v) => fmtInt(v) }) + dLg([['#ef4444', '融資餘額（左軸，張）'], ['#22c55e88', '融券餘額（右軸，張）']]) +
         kv([['融資', fmtInt(m0) + ' 張'], ['融資 5 日', m.length > 5 ? fmtSigned(m0 - m[m.length - 6]) + ' 張' : '—', m.length > 5 ? cls(m0 - m[m.length - 6]) : ''], ['融券', fmtInt(s0) + ' 張'], ['券資比', m0 ? (s0 / m0 * 100).toFixed(1) + '%' : '—']])); }).catch(fail('mg'));
     if (on('fh')) fmGet('TaiwanStockShareholding', sym, 200).then((rows) => { const hs = rows.filter((o) => o.ForeignInvestmentSharesRatio != null).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-120); if (!hs.length) return set('fh', '<div class="sm">尚無資料</div>');
       const v = hs.map((o) => +o.ForeignInvestmentSharesRatio); const f0 = v[v.length - 1], f20 = v.length > 20 ? f0 - v[v.length - 21] : null;
       set('fh', `<div class="row" style="gap:8px;align-items:baseline"><span class="big num">${f0.toFixed(2)}%</span><span class="sm">20 日 <span class="${cls(f20)}">${f20 != null ? fmtPct(f20) : '—'}</span></span></div>` +
-        dChart({ labels: hs.map((o) => o.date), lines: [{ v, c: '#3b82f6', fill: true }], H: 130, xl: (i) => md(hs[i].date), fl: (x) => x.toFixed(1) + '%' })); }).catch(fail('fh'));
+        dChart({ labels: hs.map((o) => o.date), lines: [{ v, c: '#3b82f6', fill: true, n: '外資持股', f: (x) => x.toFixed(2) + '%' }], H: 130, xl: (i) => md(hs[i].date), fl: (x) => x.toFixed(1) + '%' })); }).catch(fail('fh'));
     // 基本面（FinMind）
     if (on('rev')) fmGet('TaiwanStockMonthRevenue', sym, 1500).then((rows) => { const m = fmMonthRev(rows).slice(0, 24).reverse(); if (!m.length) return set('rev', '<div class="sm">尚無資料</div>'); const z = m[m.length - 1];
       set('rev', `<div class="row" style="gap:8px;align-items:baseline"><span class="sm">${z.y % 100}/${z.mo}</span><span class="big num">${z.rev ? (z.rev / 1e8).toFixed(1) + ' 億' : '—'}</span><span class="sm">年增 <span class="${cls(z.yoy)}">${fmtPct(z.yoy, 1)}</span>・累計 <span class="${cls(z.ytdYoy)}">${fmtPct(z.ytdYoy, 1)}</span></span></div>` +
-        dChart({ labels: m.map((x) => x.y % 100 + '/' + x.mo), bars: [{ v: m.map((x) => x.rev / 1e8), c: '#3b82f6aa' }], lines: [{ v: m.map((x) => x.yoy), c: '#f59e0b', r: true, dot: true }], H: 150, fl: (v) => v.toFixed(0) + '億' }) + dLg([['#3b82f6aa', '月營收（右軸，億）'], ['#f59e0b', '年增率（左軸）']])); }).catch(fail('rev'));
+        dChart({ labels: m.map((x) => x.y % 100 + '/' + x.mo), bars: [{ v: m.map((x) => x.rev / 1e8), c: '#3b82f6aa', n: '營收', f: (x) => x.toFixed(2) + ' 億' }], lines: [{ v: m.map((x) => x.yoy), c: '#f59e0b', r: true, dot: true, n: '年增', f: (x) => fmtPct(x, 1) }, { v: m.map((x) => x.mom), c: '#94a3b8', r: true, w: 1, dash: true, n: '月增', f: (x) => fmtPct(x, 1) }], H: 150, fl: (v) => v.toFixed(0) + '億' }) + dLg([['#3b82f6aa', '月營收（右軸，億）'], ['#f59e0b', '年增率（左軸）'], ['#94a3b8', '月增率（左軸）']])); }).catch(fail('rev'));
     if (on('eps')) fmGet('TaiwanStockFinancialStatements', sym, 1280).then((rows) => { const qs = fmQuarters(rows).slice(0, 8).reverse(); if (!qs.length) return set('eps', '<div class="sm">資料不足</div>');
       const e4 = qs.slice(-4).map((x) => x.eps).filter((x) => x != null); const ttm = e4.length === 4 ? e4.reduce((a, b) => a + b, 0) : null; const z = qs[qs.length - 1];
       set('eps', `<div class="row" style="gap:8px;align-items:baseline"><span class="sm">近四季 EPS</span><span class="big num">${ttm != null ? fmt(ttm, 2) : '—'}</span><span class="sm">${esc(z.label)}・毛利 ${z.gm != null ? z.gm.toFixed(1) + '%' : '—'}</span></div>` +
-        dChart({ labels: qs.map((x) => x.label), bars: [{ v: qs.map((x) => x.eps), c: (v) => (v >= 0 ? '#3b82f6aa' : '#ef4444aa') }], lines: [{ v: qs.map((x) => x.gm), c: '#f59e0b', r: true }, { v: qs.map((x) => x.om), c: '#22c55e', r: true }, { v: qs.map((x) => x.nm), c: '#a855f7', r: true }], H: 150, fl: (v) => v.toFixed(1) }) +
+        dChart({ labels: qs.map((x) => x.label), bars: [{ v: qs.map((x) => x.eps), c: (v) => (v >= 0 ? '#3b82f6aa' : '#ef4444aa'), n: 'EPS', f: (x) => fmt(x, 2) + ' 元' }], lines: [{ v: qs.map((x) => x.gm), c: '#f59e0b', r: true, n: '毛利率', f: (x) => x.toFixed(1) + '%' }, { v: qs.map((x) => x.om), c: '#22c55e', r: true, n: '營益率', f: (x) => x.toFixed(1) + '%' }, { v: qs.map((x) => x.nm), c: '#a855f7', r: true, n: '淨利率', f: (x) => x.toFixed(1) + '%' }], H: 150, fl: (v) => v.toFixed(1) }) +
         dLg([['#3b82f6aa', 'EPS（右軸，元）'], ['#f59e0b', '毛利率'], ['#22c55e', '營益率'], ['#a855f7', '淨利率']])); }).catch(fail('eps'));
     if (on('per')) fmGet('TaiwanStockPER', sym, 1830).then((rows) => { const vs = rows.slice().sort((a, b) => (a.date < b.date ? -1 : 1)); const per = fmBand(vs.map((x) => +x.PER));
+      kp('per', per ? fmt(per.cur, 1) + ' 倍' : '—', per ? '5 年位階 ' + per.pct.toFixed(0) + '%' : '虧損或資料不足');
       if (!per) return set('per', '<div class="sm">虧損或資料不足</div>'); const st = Math.max(1, Math.floor(vs.length / 150)); const pts = vs.filter((_, i) => i % st === 0 || i === vs.length - 1).filter((x) => +x.PER > 0);
       set('per', `<div class="row" style="gap:8px;align-items:baseline"><span class="big num">${fmt(per.cur, 1)} 倍</span><span class="sm">5 年位階 <b class="${per.pct <= 25 ? 'down' : per.pct >= 75 ? 'up' : ''}">${per.pct.toFixed(0)}%</b></span></div>` +
-        dChart({ labels: pts.map((x) => x.date), lines: [{ v: pts.map((x) => +x.PER), c: '#3b82f6' }], hl: [{ v: per.p75, c: UP, t: '75% ' + fmt(per.p75, 1) }, { v: per.med, c: 'var(--muted)', t: '中位 ' + fmt(per.med, 1) }, { v: per.p25, c: DN, t: '25% ' + fmt(per.p25, 1) }], H: 150, xl: (i) => String(pts[i].date).slice(0, 7), fl: (v) => v.toFixed(0) + '倍' })); }).catch(fail('per'));
+        dChart({ labels: pts.map((x) => x.date), lines: [{ v: pts.map((x) => +x.PER), c: '#3b82f6', n: '本益比', f: (x) => fmt(x, 1) + ' 倍' }], hl: [{ v: per.p75, c: UP, t: '75% ' + fmt(per.p75, 1) }, { v: per.med, c: 'var(--muted)', t: '中位 ' + fmt(per.med, 1) }, { v: per.p25, c: DN, t: '25% ' + fmt(per.p25, 1) }], H: 150, xl: (i) => String(pts[i].date).slice(0, 7), fl: (v) => v.toFixed(0) + '倍' })); }).catch(fail('per'));
     // 股息
+    divHist(sym).then((l) => { const y1 = yearAgoYmd(), sm = l.filter(([d]) => String(d) >= y1).reduce((a, [, v]) => a + (+v || 0), 0); kp('yld', q.price && sm ? (sm / q.price * 100).toFixed(2) + '%' : '—', sm ? '近一年 ' + fmt(sm, sm < 10 ? 3 : 2) + ' 元' : '近一年無配息'); }).catch(() => kp('yld', '—'));
     if (on('dv')) divHist(sym).then((l) => { if (!l.length) return set('dv', '<div class="big muted">無配息</div><div class="sm">查無配息紀錄</div>');
       const by = {}; l.forEach(([d, v]) => { const y = String(d).slice(0, 4); by[y] = (by[y] || 0) + (+v || 0); }); const ys = Object.keys(by).sort().slice(-10);
       const y1 = yearAgoYmd(); const sum = l.filter(([d]) => String(d) >= y1).reduce((a, [, v]) => a + (+v || 0), 0); const px0 = q.price;
       set('dv', `<div class="row" style="gap:8px;align-items:baseline"><span class="sm">近一年</span><span class="big num">${sum ? fmt(sum, sum < 10 ? 3 : 2) + ' 元' : '—'}</span><span class="sm">${px0 && sum ? '殖利率 ' + (sum / px0 * 100).toFixed(2) + '%・' : ''}最近 ${esc(String(l[l.length - 1][0]).slice(0, 10))}</span></div>` +
-        dChart({ labels: ys, bars: [{ v: ys.map((y) => by[y]), c: '#22c55eaa' }], H: 140, fl: (v) => v.toFixed(v < 10 ? 1 : 0) })); }).catch(fail('dv'));
+        dChart({ labels: ys, bars: [{ v: ys.map((y) => by[y]), c: '#22c55eaa', n: '現金股利', f: (x) => fmt(x, x < 10 ? 3 : 2) + ' 元' }], H: 140, fl: (v) => v.toFixed(v < 10 ? 1 : 0) })); }).catch(fail('dv'));
     // 新聞
     if (on('nw')) kwNews((us ? sym + ' ' : '') + D.name(sym) + (us ? ' stock' : ' ' + sym + ' 股'), 6).then((l) => { if (!l.length) return set('nw', '<div class="sm">近期沒有相關新聞</div>');
       set('nw', `<div class="ls">${l.map((x) => `<div><span class="sm num" style="width:38px;flex:none">${esc((() => { const t = new Date(x.d); return isNaN(t) ? '' : (t.getMonth() + 1) + '/' + t.getDate(); })())}</span><a class="t" href="${esc(x.l)}" target="_blank" rel="noopener">${esc(x.t || '')}</a></div>`).join('')}</div>`);
