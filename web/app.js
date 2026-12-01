@@ -1235,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"1963f5b","at":"2026-12-01 18:55"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"5dd1534","at":"2026-12-01 19:04"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -4693,7 +4693,7 @@ function stabEditor() {
     if (S.route === 's') route();
   });
 }
-// ───────── 個股儀表板（單一個股所有圖表的總彙整；每張卡都是實際圖表，點擊跳到該圖表所在分頁看完整內容；App 端未實作） ─────────
+// ───────── 個股儀表板（單一個股所有圖表的總彙整；每張卡都是實際圖表，點擊跳到該圖表所在分頁看完整內容；App 對應 StockDashUi.kt） ─────────
 function dashInject() {
   if (document.getElementById('dashCss')) return; const el = document.createElement('style'); el.id = 'dashCss';
   el.textContent = `.dsec{grid-column:1/-1;margin:8px 2px -2px;font-size:13px;font-weight:700;color:var(--text2);display:flex;align-items:center;gap:8px}.dsec::after{content:'';flex:1;height:1px;background:var(--line)}
