@@ -1235,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"80df632","at":"2026-12-01 15:46"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"dbb55ec","at":"2026-12-01 17:12"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -1258,14 +1258,15 @@ function rtStatusText() {
   return tw + '\n' + us + (S.lastTick ? '\n最近更新：' + hm(S.lastTick) + (document.hidden && S.pref.bgRefresh !== '1' ? '（背景暫停中）' : '') : '');
 }
 // ───────── 版面 ─────────
-const NAV = [['', '總覽', '🏠'], ['watch', '行情', '📈'], ['hold', '持股', '💼'], ['trades', '交易', '🧾'], ['div', '股息', '💰'], ['analysis', '分析', '📊'], ['compare', '比較', '⚖️'], ['screener', '選股器', '🔎'], ['calendar', '行事曆', '📅'], ['sim', '模擬交易', '🎮'], ['strategy', '策略回測', '🧪'], ['tools', '工具', '🧮'],
+const NAV = [['', '總覽', '🏠'], ['watch', '行情', '📈'], ['hold', '持股', '💼'], ['trades', '交易', '🧾'], ['div', '股息', '💰'], ['analysis', '分析', '📊'], ['dash', '個股儀表板', '🧭'], ['compare', '比較', '⚖️'], ['screener', '選股器', '🔎'], ['calendar', '行事曆', '📅'], ['sim', '模擬交易', '🎮'], ['strategy', '策略回測', '🧪'], ['tools', '工具', '🧮'],
   ['alerts', '提醒', '🔔'], ['market', '市場', '🌐'], ['news', '新聞', '📰'], ['cash', '現金與帳戶', '🏦'], ['tax', '年度報稅', '🧾'], ['member', '會員', '👤'], ['settings', '設定', '⚙️']];
 const BOTTOM = ['', 'watch', 'hold', 'market', 'more'];
 // 功能分類（側欄、更多頁）：依使用情境分四群
 const NAV_GROUPS = [['資產', ['', 'hold', 'trades', 'div', 'cash', 'tax']], ['行情與研究', ['watch', 'market', 'screener', 'news', 'calendar', 'compare']],
-  ['分析與工具', ['analysis', 'alerts', 'sim', 'strategy', 'tools']], ['帳號', ['member', 'settings']]];
+  ['分析與工具', ['dash', 'analysis', 'alerts', 'sim', 'strategy', 'tools']], ['帳號', ['member', 'settings']]];
 const NAV_DESC = { strategy: '自訂均線、RSI、KD、突破進出場條件，回測勝率與報酬', tax: '年度已實現、股利所得、合併／分開計稅試算、海外所得最低稅負', '': '資產總覽、今日損益、指數與漲跌停', hold: '持股明細、成本、報酬與占比', trades: '交易紀錄、篩選、匯入匯出', div: '股息日曆、歷年股息、預估年股息', cash: '現金流紀錄與證券帳戶',
   watch: '自選行情、行情牆、熱度圖', market: '大盤、類股、排行、美股與 ETF', news: '財經新聞與關鍵字搜尋', calendar: '除權息、股利發放、總經事件', compare: '多檔走勢與報酬相關係數', screener: '全市場條件選股：殖利率、本益比、營收、法人',
+  dash: '單一個股的技術、籌碼、基本面、股息、新聞彙整，點方塊看詳細圖表',
   analysis: '每年報酬、近 12 個月與投資組合分析', alerts: '到價與事件提醒', sim: '模擬持股與下單練習', tools: '交易成本、漲跌停價、定期定額複利試算',
   member: '會員方案、帳號同步、LINE 綁定', settings: '外觀、版面、即時行情、資料' };
 const navItem = (r) => NAV.find((x) => x[0] === r);
@@ -2903,6 +2904,22 @@ function aiSimBind() {
   $('#aiwReset').onclick = async () => { if ((await dialog('重設網頁帳本', '清除網頁帳本的模擬持倉、平倉紀錄與權益，並以目前設定的本金重新開始？（手機帳本不受影響）', [['', '取消'], ['ok', '重設', 'primary']])) !== 'ok') return;
     ['aiw_books', 'aiw_px', 'aiw_nm', 'aiw_run', 'aiw_msg'].forEach((k) => store.del(k)); AIW.last = {}; toast('已重設網頁帳本'); VIEWS.sim.fill(); };
 }
+// 個股儀表板入口：選一檔個股，直接開到個股頁的「儀表板」分頁
+function dashOpen(sym) { const r = (S.pref.dashRecent || []).filter((x) => x !== sym); r.unshift(sym); S.pref.dashRecent = r.slice(0, 12); savePref();
+  VIEWS.s.sym = sym; VIEWS.s._tab = 'dash'; location.hash = '#/s/' + encodeURIComponent(sym); }
+VIEWS.dash = {
+  title: '個股儀表板',
+  render() {
+    const chips = (l) => l.length ? `<div class="row wrap" style="gap:6px">${l.map((x) => `<button class="btn sm" data-dsym="${esc(x)}">${esc(x)} ${esc(D.name(x) || '')}</button>`).join('')}</div>` : '<div class="small muted">尚無</div>';
+    const rec = (S.pref.dashRecent || []).slice(0, 12); const hs = holdings().filter((h) => h.shares > 0).map((h) => h.symbol).slice(0, 30); const ws = watchSyms('all').filter((x) => !hs.includes(x)).slice(0, 30);
+    return head('個股儀表板') + `<div class="grid stack"><div class="card"><h2>選擇個股</h2>${symPicker('dashQ', '')}
+      <div class="small muted" style="margin-top:8px">單一個股的綜合評估、三環、K 線形態、籌碼、營收、EPS、本益比位階、股息與新聞彙整在一頁；點任一方塊可看該圖表詳情。也可在任何個股頁點分頁列的「儀表板」。</div></div>
+      <div class="card"><h2>最近查看</h2>${chips(rec)}</div><div class="card"><h2>我的持股</h2>${chips(hs)}</div><div class="card"><h2>自選股</h2>${chips(ws)}</div></div>`;
+  },
+  bind() { bindSearch($('#dashQ'), (sym) => dashOpen(sym)); $$('[data-dsym]').forEach((b) => b.onclick = () => dashOpen(b.dataset.dsym)); },
+  fill() {},
+  syms() { return []; },
+};
 VIEWS.sim = {
   title: '模擬交易',
   render() { const ai = S.pref.simTab === 'ai';
