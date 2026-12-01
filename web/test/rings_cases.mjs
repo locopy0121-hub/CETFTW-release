@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = fs.readFileSync(path.join(here, '..', 'app.js'), 'utf8');
 const grab = (name) => { const i = src.indexOf('\nfunction ' + name + '('); if (i < 0) throw new Error('找不到 ' + name); const j = src.indexOf('\n}\n', i); return src.slice(i, j + 3); };
-const fns = new Function('fmtPrice', ['ringsEval', 'volTwShare', 'volEstimate', 'volRatio'].map(grab).join('\n') + '\nreturn { ringsEval, volTwShare, volRatio };')((v) => String(v));
-const { ringsEval, volTwShare, volRatio } = fns;
+const fns = new Function('fmtPrice', ['ringsEval', 'volTwShare', 'volEstimate', 'volRatio', 'ringsWithPlan'].map(grab).join('\n') + '\nreturn { ringsEval, volTwShare, volRatio, ringsWithPlan };')((v) => String(v));
+const { ringsEval, volTwShare, volRatio, ringsWithPlan } = fns;
 let fail = 0; const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
 const ok = (name, c) => { if (!c) { fail++; console.log('✗ ' + name); } else console.log('✓ ' + name); };
 const base = { price: 42, wMa20: 40, wMa60: 38, wSupport: 41, wAtr: 2, wStop: 35.68, dSupport: 41.25, dAtr: 1.5, dStop: 41, dMa20: 42.5, target: 46, bullReversal: true };
@@ -25,5 +25,8 @@ const raw = 3000 / volTwShare(5) / avg;
 ok('開盤平滑', near(volRatio(500, avg, false, 0), 1) && near(volRatio(3000, avg, false, 5), raw / 3 + 2 / 3));
 ok('盤中同步調 1 倍', near(volRatio(avg * volTwShare(135), avg, false, 135), 1));
 ok('盤後用實際量', near(volRatio(18000, avg, false, null), 1.8) && volRatio(null, avg, false, null) === null && volRatio(100, 0, false, 10) === null);
+{ const st = ringsEval(base, 1); const p = ringsWithPlan(st, { name: '下降楔形', entry: 50, stop: 40, target: 70 });
+  ok('交易計畫數值', p.src === 'plan' && p.level === st.level && near(p.zoneLo, 48) && near(p.zoneHi, 50) && near(p.rr, 2) && JSON.stringify(p.batches) === '[[50,40],[49,30],[48,30]]' && near(p.ringRr, st.rr));
+  ok('計畫不合理維持三環', ringsWithPlan(st, { entry: 50, stop: 40, target: 49 }) === st); }
 if (fail) { console.log(fail + ' 項不一致'); process.exit(1); }
 console.log('全部一致');
