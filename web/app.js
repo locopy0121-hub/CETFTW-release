@@ -1235,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"dbb55ec","at":"2026-12-01 17:12"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"f6838c3","at":"2026-12-01 17:13"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2904,21 +2904,35 @@ function aiSimBind() {
   $('#aiwReset').onclick = async () => { if ((await dialog('重設網頁帳本', '清除網頁帳本的模擬持倉、平倉紀錄與權益，並以目前設定的本金重新開始？（手機帳本不受影響）', [['', '取消'], ['ok', '重設', 'primary']])) !== 'ok') return;
     ['aiw_books', 'aiw_px', 'aiw_nm', 'aiw_run', 'aiw_msg'].forEach((k) => store.del(k)); AIW.last = {}; toast('已重設網頁帳本'); VIEWS.sim.fill(); };
 }
-// 個股儀表板入口：選一檔個股，直接開到個股頁的「儀表板」分頁
-function dashOpen(sym) { const r = (S.pref.dashRecent || []).filter((x) => x !== sym); r.unshift(sym); S.pref.dashRecent = r.slice(0, 12); savePref();
-  VIEWS.s.sym = sym; VIEWS.s._tab = 'dash'; location.hash = '#/s/' + encodeURIComponent(sym); }
+// 個股儀表板（分析與工具的獨立功能）：上方選股，下方直接顯示該個股的儀表板方塊；點方塊開個股頁對應圖表
+function dashSym() { const r = S.pref.dashRecent || []; return r[0] || (holdings().find((h) => h.shares > 0) || {}).symbol || '2330'; }
+function dashPick(sym) { const r = (S.pref.dashRecent || []).filter((x) => x !== sym); r.unshift(sym); S.pref.dashRecent = r.slice(0, 12); savePref(); VIEWS.dash._loaded = null; route(); }
 VIEWS.dash = {
   title: '個股儀表板',
   render() {
-    const chips = (l) => l.length ? `<div class="row wrap" style="gap:6px">${l.map((x) => `<button class="btn sm" data-dsym="${esc(x)}">${esc(x)} ${esc(D.name(x) || '')}</button>`).join('')}</div>` : '<div class="small muted">尚無</div>';
-    const rec = (S.pref.dashRecent || []).slice(0, 12); const hs = holdings().filter((h) => h.shares > 0).map((h) => h.symbol).slice(0, 30); const ws = watchSyms('all').filter((x) => !hs.includes(x)).slice(0, 30);
-    return head('個股儀表板') + `<div class="grid stack"><div class="card"><h2>選擇個股</h2>${symPicker('dashQ', '')}
-      <div class="small muted" style="margin-top:8px">單一個股的綜合評估、三環、K 線形態、籌碼、營收、EPS、本益比位階、股息與新聞彙整在一頁；點任一方塊可看該圖表詳情。也可在任何個股頁點分頁列的「儀表板」。</div></div>
-      <div class="card"><h2>最近查看</h2>${chips(rec)}</div><div class="card"><h2>我的持股</h2>${chips(hs)}</div><div class="card"><h2>自選股</h2>${chips(ws)}</div></div>`;
+    const sym = dashSym(); const rec = (S.pref.dashRecent || []).filter((x) => x !== sym).slice(0, 8);
+    const hs = holdings().filter((h) => h.shares > 0).map((h) => h.symbol).filter((x) => x !== sym && !rec.includes(x)).slice(0, 12);
+    const chip = (x) => `<button class="btn sm" data-dsym="${esc(x)}">${esc(x)} ${esc(D.name(x) || '')}</button>`;
+    return head('個股儀表板') + `<div class="grid stack"><div class="card"><div class="row wrap" style="gap:10px;align-items:center;justify-content:space-between">
+        <div><div class="small muted">${esc(sym)}</div><div style="font-size:20px;font-weight:700">${esc(D.name(sym) || sym)}</div></div>
+        <div id="dashPx" style="text-align:right"></div></div>
+        <div style="margin-top:10px">${symPicker('dashQ', '')}</div>
+        ${rec.length || hs.length ? `<div class="row wrap" style="gap:6px;margin-top:8px">${rec.map(chip).join('')}${hs.length ? `<span class="small muted" style="align-self:center">持股</span>` + hs.map(chip).join('') : ''}</div>` : ''}
+        <div class="row" style="margin-top:10px"><button class="btn sm" id="dashGoS">開啟個股頁（含 K 線圖）</button></div></div>
+      <div class="grid g2" id="si"></div></div>`;
   },
-  bind() { bindSearch($('#dashQ'), (sym) => dashOpen(sym)); $$('[data-dsym]').forEach((b) => b.onclick = () => dashOpen(b.dataset.dsym)); },
-  fill() {},
-  syms() { return []; },
+  bind() { bindSearch($('#dashQ'), (sym) => dashPick(sym)); $$('[data-dsym]').forEach((b) => b.onclick = () => dashPick(b.dataset.dsym));
+    $('#dashGoS').onclick = () => { const sym = dashSym(); VIEWS.s.sym = sym; VIEWS.s._tab = null; location.hash = '#/s/' + encodeURIComponent(sym); }; },
+  fill() {
+    const sym = dashSym(); const q = S.q[sym] || {}; const us = isUs(sym); const px = $('#dashPx');
+    if (px) px.innerHTML = q.price ? `<div class="num" style="font-size:22px;font-weight:700">${fmtPrice(q.price, us)}</div>${q.prev ? `<div class="num small ${cls(q.price - q.prev)}">${fmtSigned(q.price - q.prev, 2)}（${fmtPct((q.price / q.prev - 1) * 100)}）</div>` : ''}` : '<div class="small muted">讀取報價中…</div>';
+    if (this._loaded === sym && $('#dgrid0')) return; this._loaded = sym;
+    // 共用個股頁的儀表板方塊；點方塊時開個股頁並切到該圖表所在分頁
+    const ctx = { sym, _tab: 'dash', _dashY: null, tab() { return location.hash.startsWith('#/dash') ? 'dash' : ''; },
+      info() { VIEWS.s.sym = sym; VIEWS.s._tab = this._tab; location.hash = '#/s/' + encodeURIComponent(sym); } };
+    VIEWS.s.t_dash.call(ctx);
+  },
+  syms() { return [dashSym()]; },
 };
 VIEWS.sim = {
   title: '模擬交易',
