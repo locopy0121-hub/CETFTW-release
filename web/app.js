@@ -1235,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.456","sha":"9168dc8","at":"2026-12-03 11:34"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"101a76f","at":"2026-12-03 12:13"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -5595,10 +5595,13 @@ function typoApply(el, t, keys) {
 /** 滑桿表單：cur＝這一層的設定，inh＝上一層（沒設定時顯示的值）；onSet(項目, 值或 null＝跟隨, 是否放開) */
 function typoForm(box, keys, cur, inh, onSet) {
   box.innerHTML = keys.map((k) => { const f = TYPO_F.find((x) => x[0] === k); const set = cur[k] != null; const v = set ? cur[k] : inh[k];
-    return `<div class="row" style="gap:8px;padding:2px 0;flex-wrap:nowrap"><span class="small" style="width:5.2em;flex:none">${f[1]}</span><input type="range" min="${f[2]}" max="${f[3]}" step="${f[4]}" value="${v}" data-tk="${k}" style="flex:1;min-width:0;padding:0;border:none;background:none"><span class="small num" data-tv="${k}" style="width:3.6em;flex:none;text-align:right;${set ? '' : 'opacity:.5'}">${typoFmt(k, v)}</span><button class="btn sm" data-tx="${k}" title="回到上一層（未設定）" ${set ? '' : 'disabled'}>↺</button></div>`; }).join('');
+    return `<div class="row" style="gap:8px;padding:2px 0;flex-wrap:nowrap"><span class="small" style="width:5.2em;flex:none">${f[1]}</span><button class="btn sm" data-tb="${k}" data-d="-1" aria-label="減少" style="flex:none;padding:2px 8px">−</button><input type="range" min="${f[2]}" max="${f[3]}" step="${f[4]}" value="${v}" data-tk="${k}" style="flex:1;min-width:0;padding:0;border:none;background:none"><button class="btn sm" data-tb="${k}" data-d="1" aria-label="增加" style="flex:none;padding:2px 8px">＋</button><span class="small num" data-tv="${k}" style="width:3.6em;flex:none;text-align:right;${set ? '' : 'opacity:.5'}">${typoFmt(k, v)}</span><button class="btn sm" data-tx="${k}" title="回到上一層（未設定）" ${set ? '' : 'disabled'}>↺</button></div>`; }).join('');
   $$('[data-tk]', box).forEach((r) => { const k = r.dataset.tk; const lab = $(`[data-tv="${k}"]`, box); const x = $(`[data-tx="${k}"]`, box);
     r.oninput = () => { lab.textContent = typoFmt(k, +r.value); lab.style.opacity = ''; onSet(k, +r.value, false); };
     r.onchange = () => { x.disabled = false; onSet(k, +r.value, true); }; });
+  // − ／＋：每按一下一個級距（夾在範圍內、對齊級距）
+  $$('[data-tb]', box).forEach((b) => b.onclick = () => { const k = b.dataset.tb; const r = $(`[data-tk="${k}"]`, box); const st = +r.step;
+    const nv = Math.min(+r.max, Math.max(+r.min, Math.round((+r.value + st * +b.dataset.d) / st) * st)); r.value = +nv.toFixed(4); r.oninput(); r.onchange(); });
   $$('[data-tx]', box).forEach((b) => b.onclick = () => { const k = b.dataset.tx; const r = $(`[data-tk="${k}"]`, box); const lab = $(`[data-tv="${k}"]`, box);
     r.value = inh[k]; lab.textContent = typoFmt(k, inh[k]); lab.style.opacity = '.5'; b.disabled = true; onSet(k, null, true); });
 }
