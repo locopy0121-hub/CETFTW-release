@@ -1235,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.457","sha":"101a76f","at":"2026-12-03 15:32"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"dbadfcb","at":"2026-12-03 17:16"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2577,7 +2577,8 @@ VIEWS.s = {
     const ts = D.trades().filter((t) => t.s === sym).sort((a, b) => b.d.localeCompare(a.d));
     let html = `<div class="card"><h2>我的持股</h2>${h ? (() => { const mv = h.shares * (q.price || h.avgCost) * fx; const cost = h.shares * h.avgCost * (us ? (h.avgFx || fx) : 1);
       return `<div class="grid g2"><div><div class="small muted">股數</div><div class="num big">${fmt(h.shares, h.shares % 1 ? 2 : 0)}</div></div><div><div class="small muted">均價</div><div class="num big">${fmtPrice(h.avgCost, us)}</div></div>
-        <div><div class="small muted">市值（台幣）</div><div class="num">${fmtInt(mv)}</div></div><div><div class="small muted">未實現損益</div><div class="num ${cls(mv - cost)}">${fmtSigned(mv - cost)}（${fmtPct(cost ? (mv / cost - 1) * 100 : 0)}）</div></div></div>`; })() : '<div class="muted small">尚未持有。</div>'}
+        <div><div class="small muted">持有成本</div><div class="num">${us ? '$' + fmt(h.shares * h.avgCost, 2) + ' <span class="small muted">≈ ' + fmtInt(cost) + '</span>' : fmtInt(cost)}</div></div><div><div class="small muted">市值（台幣）</div><div class="num">${fmtInt(mv)}</div></div>
+        <div style="grid-column:1/-1"><div class="small muted">未實現損益</div><div class="num ${cls(mv - cost)}">${fmtSigned(mv - cost)}（${fmtPct(cost ? (mv / cost - 1) * 100 : 0)}）</div></div></div>`; })() : '<div class="muted small">尚未持有。</div>'}
       ${ts.length ? `<div class="list" style="margin-top:8px">${ts.slice(0, 8).map((t) => `<div class="it" data-edt="${t.id}"><div class="l"><div class="t1"><span class="tag ${t.t === 'BUY' ? 'up' : t.t === 'SELL' ? 'down' : ''}">${TYPE_N[t.t]}</span> ${esc(t.d)}</div><div class="t2">${t.t === 'SPLIT' ? '1 → ' + t.p : fmt(t.n, 0) + ' 股 @ ' + fmtPrice(t.p, us)}</div></div></div>`).join('')}</div>` : ''}</div>`;
     html = '<div id="adv" style="grid-column:1/-1"></div>' + html;
     html += '<div id="book"></div><div id="sig"></div><div id="kst" class="stack-v" style="grid-column:1/-1;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"></div><div id="aib"></div><div id="pro" class="stack-v" style="grid-column:1/-1;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"></div>';
@@ -3282,7 +3283,7 @@ VIEWS.screener = {
 // ───────── 進階搜尋（訊號／進場條件；兩段式：先用行情與基本面縮小範圍，再逐檔計算綜合評估、K 線、三環與進場評估總結） ─────────
 // 條件：[鍵, 名稱, 群組, 選項 [[值, 文字]], 判斷 (r, v) => bool, 第一段可先篩(pre)]；r＝asCalc 結果（含 f 行情列）
 const AS_GRP = [['sig', '訊號與進場條件'], ['tech', '技術面'], ['mkt', '行情與基本面']];
-const AS_LV = (r) => (r.src === 'kl' ? r.kl : r.src === 'rg' ? r.rgLv : r.adv);
+const AS_LV = (r) => (r.src === 'kl' ? r.kl : r.src === 'rg' ? r.rgLv : r.adv); // src 空白＝預設綜合評估
 const AS_F = [
   ['td', '進場評估總結', 'sig', [['MET', '條件符合'], ['WAIT', '等待回測'], ['OK', '條件符合或等待回測'], ['NOT', '條件未符合']], (r, v) => r.td && (v === 'OK' ? r.td !== 'NOT' : r.td === v)],
   ['rr', '現價風報比', 'sig', [['1.5', '≥ 1:1.5'], ['2', '≥ 1:2'], ['3', '≥ 1:3']], (r, v) => r.rr != null && r.rr >= +v],
@@ -3314,13 +3315,14 @@ const AS_F = [
   ['fi', '外資買賣超（台股）', 'mkt', [['0', '買超'], ['1000', '≥ 1,000 張'], ['n0', '賣超']], (r, v) => r.f.fi != null && (v === 'n0' ? r.f.fi < 0 : v === '0' ? r.f.fi > 0 : r.f.fi >= +v), 1],
   ['ii', '三大法人合計（台股）', 'mkt', [['0', '買超'], ['n0', '賣超']], (r, v) => r.f.ii != null && (v === 'n0' ? r.f.ii < 0 : r.f.ii > 0), 1],
 ];
-const AS_SIG = [['', '不限'], ['b2', '訊號偏多'], ['b1', '略偏多以上'], ['z', '待回測／觀望'], ['w1', '偏弱以下'], ['w2', '訊號轉弱']];
-const AS_SORT = [['score', '綜合評估分數'], ['sig', '訊號強度'], ['rr', '現價風報比'], ['rings', '三環'], ['kstr', 'K 線強度'], ['conf', '信心度'], ['chg', '漲跌幅'], ['val', '成交金額']];
-const AS_DEF = { mk: 'TW', range: 'hot', n: 60, src: 'adv', sig: 'b2', sort: 'score', lev: 1, c: {} };
+const AS_SIG = [['', '— 不限 —'], ['b2', '訊號偏多'], ['b1', '略偏多以上'], ['z', '待回測／觀望'], ['w1', '偏弱以下'], ['w2', '訊號轉弱']];
+const AS_SORT = [['', '— 預設（成交金額）—'], ['score', '綜合評估分數'], ['sig', '訊號強度'], ['rr', '現價風報比'], ['rings', '三環'], ['kstr', 'K 線強度'], ['conf', '信心度'], ['chg', '漲跌幅'], ['val', '成交金額']];
+// 預設全部不選（使用者自行挑條件）；v 改版時舊設定重設
+const AS_DEF = { v: 2, mk: 'ALL', range: 'hot', n: 60, src: '', sig: '', sort: '', lev: 1, c: {} };
 const AS_P = [['偏多・台股', { mk: 'TW', sig: 'b2' }], ['條件符合', { mk: 'ALL', sig: '', sort: 'rr', c: { td: 'MET' } }], ['三環 3/3', { mk: 'ALL', src: 'rg', sig: '', sort: 'rings', c: { rings: '3' } }],
   ['ETF 等待回測', { mk: 'ETF', sig: '', c: { td: 'WAIT' } }], ['超賣止跌', { mk: 'ALL', sig: '', c: { rsi: 'lt30', kpat: 'bull' } }], ['美股強勢量增', { mk: 'US', sig: 'b1', sort: 'chg', c: { trend: 'bull', volr: '1.5' } }],
   ['高殖利率偏多', { mk: 'TW', sig: 'b1', c: { y: '5' } }], ['投信買超偏多', { mk: 'TW', sig: 'b1', sort: 'score', c: { ti: '100' } }]];
-function asCfg() { const c = S.pref.asr; if (!c || typeof c !== 'object') return (S.pref.asr = JSON.parse(JSON.stringify(AS_DEF))); if (!c.c) c.c = {}; return c; }
+function asCfg() { const c = S.pref.asr; if (!c || typeof c !== 'object' || c.v !== AS_DEF.v) return (S.pref.asr = JSON.parse(JSON.stringify(AS_DEF))); if (!c.c) c.c = {}; return c; }
 function asSigOk(lv, v) { return !v || lv != null && (v === 'b2' ? lv >= 2 : v === 'b1' ? lv >= 1 : v === 'z' ? lv === 0 : v === 'w1' ? lv <= -1 : lv <= -2); }
 /** 行情列：台股＝選股器全市場（含估值、營收、法人）；ETF＝證交所每日行情（可排除槓桿／反向）；美股＝即時報價 */
 async function asRows(m, lev) {
@@ -3401,12 +3403,13 @@ VIEWS.asearch = {
     const open = S.pref.asOpen || {};
     $('#asP').innerHTML = `<div class="chips" style="flex-wrap:wrap;margin-bottom:10px">${AS_P.map((p, i) => `<span class="chip" data-ap="${i}">${esc(p[0])}</span>`).join('')}${mine.map((p, i) => `<span class="chip" data-am="${i}">★ ${esc(p[0])}</span>`).join('')}</div>
       <div class="card"><h2>搜尋條件<span class="r small muted">${AS_F.filter((f) => cfg.c[f[0]]).length} 項進階條件</span></h2>
-      ${grid(fld('市場', sel('asMk', [['TW', '台股'], ['ETF', 'ETF'], ['US', '美股'], ['ALL', '全部']], cfg.mk)) + fld('搜尋範圍', sel('asRg', [['hot', '成交金額前段'], ['mine', '自選＋持股'], ['scr', '選股器目前條件（台股）']], cfg.range))
-        + fld('分析檔數', sel('asN', [[30, '30 檔'], [60, '60 檔'], [120, '120 檔']], cfg.n)) + fld('訊號來源', sel('asSrc', [['adv', '綜合評估'], ['kl', 'K 線分析'], ['rg', '三環條件']], cfg.src))
+      ${grid(fld('市場', sel('asMk', [['ALL', '— 全部 —'], ['TW', '台股'], ['ETF', 'ETF'], ['US', '美股']], cfg.mk)) + fld('搜尋範圍', sel('asRg', [['hot', '成交金額前段'], ['mine', '自選＋持股'], ['scr', '選股器目前條件（台股）']], cfg.range))
+        + fld('分析檔數', sel('asN', [[30, '30 檔'], [60, '60 檔'], [120, '120 檔']], cfg.n)) + fld('訊號來源', sel('asSrc', [['', '— 預設（綜合評估）—'], ['kl', 'K 線分析'], ['rg', '三環條件']], cfg.src === 'adv' ? '' : cfg.src))
         + fld('訊號狀態', sel('asSig', AS_SIG, cfg.sig)) + fld('排序', sel('asSort', AS_SORT, cfg.sort)))}
       ${cfg.mk === 'ETF' || cfg.mk === 'ALL' ? `<label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="asLev" ${cfg.lev ? '' : 'checked'}> ETF 排除槓桿／反向型</label>` : ''}
+      ${(() => { const on = AS_F.filter((f) => cfg.c[f[0]]); return on.length ? `<div class="chips" style="flex-wrap:wrap;margin-top:10px">${on.map((f) => `<span class="chip on" data-ax="${f[0]}" title="移除這個條件">${esc(f[1])}：${esc((f[3].find((o) => o[0] === cfg.c[f[0]]) || [, ''])[1])} ✕</span>`).join('')}<span class="chip" data-ax="*">全部清除</span></div>` : '<div class="small muted" style="margin-top:10px">進階條件：展開下方群組，從下拉選單挑選要加入的條件（預設都不限）。</div>'; })()}
       ${AS_GRP.map(([g, t]) => `<details data-ag="${g}" ${open[g] || cnt(g) ? 'open' : ''} style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">${t}${cnt(g) ? `<span class="tag" style="margin-left:6px">${cnt(g)}</span>` : ''}</summary><div style="margin-top:8px">
-        ${grid(AS_F.filter((f) => f[2] === g).map((f) => fld(esc(f[1]), sel('asf_' + f[0], [['', '不限']].concat(f[3]), cfg.c[f[0]] || ''))).join(''))}</div></details>`).join('')}
+        ${grid(AS_F.filter((f) => f[2] === g).map((f) => fld(esc(f[1]), sel('asf_' + f[0], [['', '— 不限 —']].concat(f[3]), cfg.c[f[0]] || ''))).join(''))}</div></details>`).join('')}
       <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn primary" id="asGo">${AS.run ? '停止' : '開始搜尋'}</button><button class="btn" id="asSave">儲存條件</button><button class="btn" id="asReset">重設</button>
         ${mine.length ? '<button class="btn" id="asDelM">管理我的條件</button>' : ''}</div>
       <div class="small muted" style="margin-top:6px">先用行情與基本面條件縮小範圍，再逐檔計算綜合評估、K 線、三環與進場評估總結（4 檔同時，結果保留 15 分鐘）。標示「台股」的條件只適用台股，其他市場沒有該資料時不列入。</div></div>`;
@@ -3415,6 +3418,7 @@ VIEWS.asearch = {
     bindSel('asMk', 'mk'); bindSel('asRg', 'range'); bindSel('asN', 'n', 1); bindSel('asSrc', 'src'); bindSel('asSig', 'sig'); bindSel('asSort', 'sort');
     if ($('#asLev')) $('#asLev').onchange = (e) => { cfg.lev = e.target.checked ? 0 : 1; save(); };
     AS_F.forEach((f) => { const e = $('#asf_' + f[0]); if (e) e.onchange = () => { if (e.value) cfg.c[f[0]] = e.value; else delete cfg.c[f[0]]; save(true); }; });
+    $$('[data-ax]').forEach((x) => x.onclick = () => { if (x.dataset.ax === '*') cfg.c = {}; else delete cfg.c[x.dataset.ax]; save(true); });
     $$('[data-ag]').forEach((x) => x.ontoggle = () => { (S.pref.asOpen = S.pref.asOpen || {})[x.dataset.ag] = x.open; savePref(); });
     const apply = (p) => { S.pref.asr = Object.assign(JSON.parse(JSON.stringify(AS_DEF)), JSON.parse(JSON.stringify(p)), { c: JSON.parse(JSON.stringify(p.c || {})) }); savePref(); this.panel(); this.go(); };
     $$('[data-ap]').forEach((x) => x.onclick = () => apply(AS_P[+x.dataset.ap][1]));
@@ -3449,7 +3453,7 @@ VIEWS.asearch = {
     if (AS.run) { $('#dyn').innerHTML = `<div class="card"><div id="asPg" class="small">${esc(AS.prog || '搜尋中…')}</div></div>`; return; }
     const R = AS.res; if (!R) { if (!AS.run) $('#dyn').innerHTML = '<div class="card empty">選好條件後按「開始搜尋」，或點上方常用組合。</div>'; return; }
     const { cfg, out } = R; const k = cfg.sort;
-    const val = (r) => (k === 'sig' ? AS_LV(r) * 100 + (r.score || 0) : k === 'rings' ? (r.rg || 0) * 10 + (r.rr || 0) : k === 'chg' ? r.f.chg : k === 'val' ? r.f.val : r[k]);
+    const val = (r) => (!k ? r.f.val : k === 'sig' ? AS_LV(r) * 100 + (r.score || 0) : k === 'rings' ? (r.rg || 0) * 10 + (r.rr || 0) : k === 'chg' ? r.f.chg : k === 'val' ? r.f.val : r[k]);
     const list = out.slice().sort((a, b) => (val(b) ?? -1e9) - (val(a) ?? -1e9));
     const sigL = (r) => (cfg.src === 'kl' ? r.klL : cfg.src === 'rg' ? (r.rg == null ? '—' : r.rgBrk ? '破停損' : '三環 ' + r.rg + '/3') : r.advL) || '—';
     const tdC = (s) => (s === 'MET' ? advColor(2) : s === 'WAIT' ? '#f2b544' : advColor(-2));
@@ -7897,8 +7901,14 @@ const STAR_ANIM = { motion: 'GRAVITY', eject: 'BURST', whaleBeam: true, magnet: 
   speed: 1, labelN: 3, pulseAmp: 0.14, ejectAmt: 1, ejectDur: 1, beamSec: 1.2, magSpd: 0.6, magR: 30, flowAmt: 1, flowSpd: 1, hazeA: 0.2, hazeR: 1.3,
   galSpin: 1, galBright: 1, galCore: 0.9, neuLink: 1, neuPulse: 1, neuDust: 1, clsSpread: 1, clsLine: true,
   dstRise: 1, dstTwk: 0.5, dstBokeh: 1, orbSpd: 1, orbTilt: 0.6, orbLine: 1, aurBands: 3, aurAmp: 1, aurSpd: 1, holeSpd: 1, holeTilt: 0.35, holeGlow: 1,
-  radSpd: 1, radTrail: 1, radRings: 4, hivSize: 12, hivHeat: 1, hivPulse: 1 };
-const STAR_STYLES = [['GALAXY', '螺旋星系'], ['NEURAL', '神經網路'], ['CLASSIC', '經典星團'], ['DUST', '光塵星團'], ['ORBIT', '行星軌道'], ['AURORA', '極光帷幕'], ['HOLE', '黑洞吸積'], ['RADAR', '雷達掃描'], ['HIVE', '蜂巢熱力']];
+  radSpd: 1, radTrail: 1, radRings: 4, hivSize: 12, hivHeat: 1, hivPulse: 1,
+  // 第三批樣式細項＋代號標籤（醒目外框、字級）
+  metSpd: 1, metAmt: 1, metTail: 1, comSpd: 1, comTail: 1, nebGlow: 1, nebSpd: 1, novSpd: 1, novSize: 1, trlSpd: 1, trlLen: 1, mrgSpd: 1, mrgPull: 1,
+  cstLine: 1, cstTwk: 1, ripSpd: 1, ripAmp: 1, mtxSpd: 1, mtxAmt: 1, fldLines: 5, fldSpd: 1, lblBox: true, lblSize: 12 };
+const STAR_STYLES = [['GALAXY', '螺旋星系'], ['NEURAL', '神經網路'], ['CLASSIC', '經典星團'], ['DUST', '光塵星團'], ['ORBIT', '行星軌道'], ['AURORA', '極光帷幕'], ['HOLE', '黑洞吸積'], ['RADAR', '雷達掃描'], ['HIVE', '蜂巢熱力'],
+  ['METEOR', '流星雨'], ['COMET', '彗星'], ['NEBULA', '星雲'], ['NOVA', '超新星'], ['TRAIL', '星軌'], ['MERGE', '星系碰撞'], ['CONST', '星座連線'], ['RIPPLE', '水波漣漪'], ['MATRIX', '資料瀑布'], ['FIELD', '磁力線']];
+/** 第三批樣式（背景與節點特效在 starFx 的 nst 分支） */
+const STAR_STY3 = new Set(['METEOR', 'COMET', 'NEBULA', 'NOVA', 'TRAIL', 'MERGE', 'CONST', 'RIPPLE', 'MATRIX', 'FIELD']);
 function starRuleDef(m) {
   const etf = m === 'ETF';
   return { maxN: 8, minScore: etf ? 70 : 75, exitScore: etf ? 63 : 68, rings: 2, requireK: true, wC: 0.4, wR: 0.3, wK: 0.3, stop: 'KLINE', pct: etf ? 1.5 : 2.5 };
@@ -8185,6 +8195,12 @@ function starFx(cv, src) {
     const OT = Math.max(0.2, a.orbTilt || 0.6), OR = Math.min(W * 0.24, H * 0.42 / Math.max(0.45, OT)), orR = (i, n) => (i === 0 ? 0 : 0.36 + 0.64 * (i - 1) / Math.max(1, n - 2));
     const orbP = (s, i, n) => { const rr = orR(i, n), an = i * 2.39996 + sg(s) * E.clk * a.orbSpd * 0.25 / Math.pow(Math.max(0.2, rr), 1.5); return [cx(s) + Math.cos(an) * OR * rr, cy + Math.sin(an) * OR * rr * OT]; };
     const HT = Math.max(0.12, a.holeTilt || 0.35), HR = Math.min(W * 0.22, H * 0.6);
+    // 第三批：彗星繞行、星軌旋轉、星系碰撞（兩側中心週期性靠近）
+    const nst = STAR_STY3.has(a.style), com = a.style === 'COMET', trl = a.style === 'TRAIL', mrg = a.style === 'MERGE';
+    const mrgD = mrg ? Math.max(0.35, 1 - 0.4 * (a.mrgPull ?? 1) * (0.5 - 0.5 * Math.cos(E.clk * (a.mrgSpd ?? 1) * 0.25))) : 1;
+    const mcx = (s) => (mrg ? W / 2 + (s === 'bull' ? -1 : 1) * W * 0.25 * mrgD : cx(s));
+    const comP = (s, i, n) => { const rr = 0.3 + 0.7 * i / Math.max(1, n - 1), an = i * 2.39996 + sg(s) * E.clk * a.comSpd * 0.4 / Math.pow(rr, 1.5); return [cx(s) + Math.cos(an) * maxR * 1.2 * rr, cy + Math.sin(an) * maxR * 0.72 * rr]; };
+    const trlP = (s, i, n) => { const rr = i === 0 ? 0 : 0.22 + 0.78 * i / Math.max(1, n - 1), an = i * 2.39996 + sg(s) * E.clk * a.trlSpd * 0.15; return [cx(s) + Math.cos(an) * maxR * rr, cy + Math.sin(an) * maxR * rr]; };
     const holP = (s, i, n) => { const rr = 0.55 + 0.6 * i / Math.max(1, n - 1), an = i * 2.39996 + sg(s) * E.clk * a.holeSpd * 0.3 / Math.pow(rr, 1.5); return [cx(s) + Math.cos(an) * HR * rr, cy + Math.sin(an) * HR * rr * Math.min(0.85, HT + 0.4)]; };
     if (dark && moving) { E.rot += dt * 0.05 * (0.4 + a.turbulence) * (gal ? a.galSpin : 1); E.clk += dt; } else if (!moving) { E.rot = 0; E.pu = []; }
     const NR = Math.min(W * 0.22, H * 0.4), nx = (s, dv, an) => cx(s) + Math.cos(an + sg(s) * E.rot * 0.8) * NR * dv, ny = (s, dv, an) => cy + Math.sin(an + sg(s) * E.rot * 0.8) * NR * dv * 0.85;
@@ -8300,6 +8316,52 @@ function starFx(cv, src) {
         if (hh > 0.04) { g.globalAlpha = Math.min(0.75, hh * 0.7 * ph); g.fillStyle = c; g.fill(); }
         g.globalAlpha = 0.12 + hh * 0.3; g.strokeStyle = hh > 0.04 ? c : '#3a3f4a'; g.stroke(); }
       g.globalAlpha = 1; g.lineWidth = 1;
+    } else if (nst) {
+      // 第三批樣式背景：流星雨、彗星、星雲、超新星、星軌、星系碰撞、星座連線、水波漣漪、資料瀑布、磁力線
+      const sty = a.style, T = E.clk; g.fillStyle = sty === 'MATRIX' ? '#020604' : '#04060C'; g.fillRect(0, 0, W, H);
+      if (sty !== 'MATRIX' && sty !== 'TRAIL') { const tw = sty === 'CONST' ? 0.3 + 2.2 * a.cstTwk : 1.2;
+        for (let k = 0; k < 110; k++) { const [x, y, z, ph] = DUS[k]; g.fillStyle = `rgba(255,255,255,${Math.min(1, 0.08 + 0.25 * z * (0.6 + 0.4 * Math.sin(T * tw + ph)))})`; g.fillRect(x * W, y * H, 1.2, 1.2); } }
+      const tot = (s) => (d[s] || []).reduce((q, x) => q + x.final, 0), avg = (s) => { const L = d[s] || []; return L.length ? Math.min(1, tot(s) / L.length / 100) : 0.3; };
+      g.globalCompositeOperation = 'lighter';
+      if (sty === 'METEOR') { const mn = Math.min(DPN, Math.round(40 * a.metAmt));
+        ['bull', 'bear'].forEach((s, si) => { const c = mix(col(s), 0.5), up = s === 'bull';
+          for (let k = 0; k < mn; k++) { const i = si * DPN + k, z = DZ[i], p = ((T * a.metSpd * (0.12 + 0.22 * z) + DPH[i] / 6.283) % 1 + 1) % 1;
+            const x = cx(s) + DX[i] * maxR * 0.7, y = up ? H * (1.1 - p * 1.25) : H * (-0.15 + p * 1.25), L = (18 + 60 * z) * a.metTail, y2 = up ? y + L : y - L;
+            const gr = g.createLinearGradient(x, y, x, y2); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.strokeStyle = gr; g.globalAlpha = 0.25 + 0.6 * z; g.lineWidth = 0.6 + 1.4 * z; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y2); g.stroke(); } });
+      } else if (sty === 'COMET') {
+        ['bull', 'bear'].forEach((s) => { const gr = g.createRadialGradient(cx(s), cy, 0, cx(s), cy, maxR * 0.25); gr.addColorStop(0, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.4, mix(col(s), 0.3)); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 0.45; g.fillStyle = gr; g.beginPath(); g.arc(cx(s), cy, maxR * 0.25, 0, 6.283); g.fill(); });
+      } else if (sty === 'NEBULA') {
+        ['bull', 'bear'].forEach((s, si) => { const c = col(s), st = avg(s);
+          for (let j = 0; j < 7; j++) { const x = cx(s) + Math.sin(T * 0.43 * a.nebSpd + j * 1.7 + si) * maxR * 0.45, y = cy + Math.cos(T * 0.35 * a.nebSpd + j * 2.1) * maxR * 0.35, rr = maxR * (0.55 + 0.08 * j) * (0.7 + st * 0.6);
+            const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, mix(c, 0.2)); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = Math.min(1, 0.13 * a.nebGlow); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); } });
+      } else if (sty === 'TRAIL') { g.lineWidth = 1;
+        ['bull', 'bear'].forEach((s) => { const dr = sg(s), sl = 0.5 * a.trlLen;
+          for (let k = 0; k < 90; k++) { const [x, , z, ph] = DUS[k], rr = (0.12 + 0.88 * x) * maxR * 1.25, an = ph + dr * T * a.trlSpd * 0.15; g.strokeStyle = mix(col(s), 0.6); g.globalAlpha = 0.12 + 0.4 * z;
+            g.beginPath(); g.arc(cx(s), cy, rr, dr > 0 ? an - sl : an, dr > 0 ? an : an + sl); g.stroke(); }
+          g.globalAlpha = 1; g.fillStyle = '#fff'; g.beginPath(); g.arc(cx(s), cy, 2.5, 0, 6.283); g.fill(); });
+      } else if (sty === 'MERGE') { const sb = tot('bull'), sr = tot('bear'), sum = sb + sr || 1;
+        ['bull', 'bear'].forEach((s, si) => { const c = col(s), x0 = mcx(s), sh = (s === 'bull' ? sb : sr) / sum, n = Math.round(180 * (0.5 + sh)), tow = s === 'bull' ? 1 : -1;
+          for (let k = 0; k < n; k++) { const i = si * GS + k, t = GT[i], an = GA[i] + sg(s) * T * 0.6 / (t + 0.3); let x = x0 + Math.cos(an) * maxR * 1.1 * t; const y = cy + Math.sin(an) * maxR * 0.5 * t;
+            const near = (x - x0) * tow; if (near > 0) x += near * (1 - mrgD) * 0.9 * (a.mrgPull ?? 1);
+            g.fillStyle = mix(c, GB[i] === 2 ? 0.7 : 0.3); g.globalAlpha = 0.3 + 0.5 * (1 - t); g.fillRect(x, y, 1.6, 1.6); }
+          const cr = g.createRadialGradient(x0, cy, 0, x0, cy, maxR * 0.22); cr.addColorStop(0, 'rgba(255,255,255,0.9)'); cr.addColorStop(0.5, mix(c, 0.3)); cr.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 0.7; g.fillStyle = cr; g.beginPath(); g.arc(x0, cy, maxR * 0.22, 0, 6.283); g.fill(); });
+      } else if (sty === 'CONST') { g.globalCompositeOperation = 'source-over'; const BS = { bull: [], bear: [] }; N.forEach((o) => { if (o.st === 1 && o.rank <= 15) BS[o.side][o.rank] = o; });
+        ['bull', 'bear'].forEach((s) => { const bs = BS[s]; g.strokeStyle = mix(col(s), 0.35); g.lineWidth = 1.1;
+          for (let k = 2; k <= 15; k++) { const B = bs[k], A = bs[Math.floor((k - 2) / 2) + 1]; if (!A || !B) continue; g.globalAlpha = Math.min(1, 0.4 * a.cstLine) * Math.min(A.a, B.a); g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke();
+            const u = (T * 0.4 + k * 0.17) % 1; g.fillStyle = '#fff'; g.globalAlpha = Math.min(1, 0.8 * a.cstLine) * (1 - Math.abs(u - 0.5) * 2); g.beginPath(); g.arc(A.x + (B.x - A.x) * u, A.y + (B.y - A.y) * u, 1.6, 0, 6.283); g.fill(); } });
+      } else if (sty === 'MATRIX') { g.globalCompositeOperation = 'source-over'; const cols = Math.max(4, Math.round(10 * a.mtxAmt)), cw = (W / 2) / cols; g.font = '11px ui-monospace,monospace'; g.textAlign = 'center';
+        ['bull', 'bear'].forEach((s, si) => { const c = col(s), x0 = si * W / 2;
+          for (let k = 0; k < cols; k++) { const i = si * 80 + k, z = DUS[i % 160][2], ph = DUS[i % 160][3], hy = (((T * a.mtxSpd * (0.12 + 0.15 * z) + ph / 6.283) % 1) * (H + 120)) - 40, x = x0 + (k + 0.5) * cw;
+            for (let j = 0; j < 9; j++) { const y = hy - j * 13; if (y < -12 || y > H + 12) continue; const ch = (Math.floor(T * 8 + k * 7 + j * 3 + si * 5) * 7919) % 10;
+              g.globalAlpha = j === 0 ? 0.95 : 0.55 * (1 - j / 9); g.fillStyle = j === 0 ? '#fff' : c; g.fillText(String(ch), x, y); } } });
+      } else if (sty === 'FIELD') { const sb = tot('bull'), sr = tot('bear'), toBull = sb >= sr, nl = Math.max(3, Math.round(a.fldLines)), A = [cx('bull'), cy], B = [cx('bear'), cy];
+        g.lineWidth = 1; for (let j = 0; j < nl; j++) { const off = (j - (nl - 1) / 2) * H * 0.7 / nl; g.strokeStyle = 'rgba(140,160,255,0.22)'; g.globalAlpha = 1; g.beginPath(); g.moveTo(A[0], A[1]); g.bezierCurveTo(W * 0.42, cy + off * 1.6, W * 0.58, cy + off * 1.6, B[0], B[1]); g.stroke();
+          for (let k = 0; k < 3; k++) { const u0 = (T * 0.25 * a.fldSpd + k / 3 + j * 0.13) % 1, u = toBull ? 1 - u0 : u0, v = 1 - u, c1 = cy + off * 1.6;
+            const x = v * v * v * A[0] + 3 * v * v * u * W * 0.42 + 3 * v * u * u * W * 0.58 + u * u * u * B[0], y = v * v * v * cy + 3 * v * v * u * c1 + 3 * v * u * u * c1 + u * u * u * cy;
+            g.fillStyle = toBull ? C.up : C.dn; g.globalAlpha = 0.85; g.beginPath(); g.arc(x, y, 1.8, 0, 6.283); g.fill(); } }
+        [['bull', sb], ['bear', sr]].forEach(([s, v]) => { const rr = maxR * (0.18 + 0.22 * v / ((sb + sr) || 1)), gr = g.createRadialGradient(cx(s), cy, 0, cx(s), cy, rr); gr.addColorStop(0, mix(col(s), 0.4)); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 0.5 + 0.15 * Math.sin(T * 2); g.fillStyle = gr; g.beginPath(); g.arc(cx(s), cy, rr, 0, 6.283); g.fill(); });
+      }
+      g.globalAlpha = 1; g.lineWidth = 1; g.globalCompositeOperation = 'source-over';
     } else if (a.clsLine !== false) { g.strokeStyle = C.bd; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(W / 2, 22); g.lineTo(W / 2, H - 6); g.stroke(); g.setLineDash([]); }
     g.font = '600 12px system-ui,sans-serif'; g.textAlign = 'center'; g.fillStyle = C.up; g.fillText('多方看漲 ' + d.bull.length, W * 0.25, 15); g.fillStyle = C.dn; g.fillText(d.right + ' ' + d.bear.length, W * 0.75, 15);
     if (a.haze) ['bull', 'bear'].forEach((s) => { const gr = g.createRadialGradient(cx(s), cy, 0, cx(s), cy, maxR * a.hazeR); gr.addColorStop(0, col(s)); gr.addColorStop(1, col(s) + '00'); g.globalAlpha = Math.max(0, Math.min(1, a.hazeA)); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.globalAlpha = 1; });
@@ -8313,7 +8375,7 @@ function starFx(cv, src) {
         const dv = i === 0 || n <= 1 ? 0 : 0.22 + 0.7 * Math.sqrt(i / Math.max(1, n - 1)), na = (i + 1) * 2.39996 + (side === 'bear' ? Math.PI : 0);
         let o = N.get(nd.symbol);
         if (!o || o.side !== side || o.st !== 1) { o = { x: cx(side) + (Math.random() - 0.5) * maxR * 2, y: cy + (Math.random() - 0.5) * maxR * 1.6, vx: 0, vy: 0, a: 0, side, st: 1, rp: 0 }; N.set(nd.symbol, o); }
-        const P = gal ? [gx(side, gt, ga), gy(side, gt, ga)] : neu ? [nx(side, dv, na), ny(side, dv, na)] : orb ? orbP(side, i, n) : hol ? holP(side, i, n) : [cx(side) + Math.cos(ang) * dist, cy + Math.sin(ang) * dist * 0.85 + (aur ? H * 0.1 : 0)];
+        const P = gal ? [gx(side, gt, ga), gy(side, gt, ga)] : neu ? [nx(side, dv, na), ny(side, dv, na)] : orb ? orbP(side, i, n) : hol ? holP(side, i, n) : com ? comP(side, i, n) : trl ? trlP(side, i, n) : [mcx(side) + Math.cos(ang) * dist, cy + Math.sin(ang) * dist * 0.85 + (aur ? H * 0.1 : 0)];
         Object.assign(o, { tx: P[0], ty: P[1], fin: nd.final, r: Math.max(3, (4 + nd.final / 10) * a.scale * (i === 0 ? 1.35 : 1)), rank: nd.rank, whale: nd.whale, hot: nd.hot, sym: nd.symbol }); live.add(nd.symbol); }); });
     // 彈出事件
     d.ejects.slice().reverse().forEach((ev) => { if (ev.id <= E.handled) return; E.handled = ev.id;
@@ -8330,6 +8392,7 @@ function starFx(cv, src) {
       if (Math.abs(df) > 20 && (E.flow += dt * Math.min(12, Math.abs(df) / 60) * a.flowAmt) >= 1) { E.flow = 0; const from = df > 0 ? 'bear' : 'bull', to = df > 0 ? 'bull' : 'bear', y0 = cy + (Math.random() - 0.5) * maxR, lf = 2.2 / Math.max(0.3, a.flowSpd);
         fx({ k: 2, x: cx(from), y: y0, vx: (cx(to) - cx(from)) / lf, vy: (Math.random() - 0.5) * 20, life: lf, max: lf, sz: 1.6, c: col(to) }); } }
     // 節點
+    const LB = [];
     N.forEach((o, s) => {
       if (o.st === 3) { const ed = Math.max(0.4, a.ejectDur); o.a -= dt * 1.5 / ed; o.r *= 1 - dt / ed; if (o.a <= 0) { N.delete(s); return; } }
       else if (!moving) { o.x = o.tx; o.y = o.ty; o.a = 1; o.vx = o.vy = 0; }
@@ -8337,6 +8400,15 @@ function starFx(cv, src) {
       const pr = (moving && a.motion === 'PULSE' ? 1 + a.pulseAmp * Math.sin(E.t * 3 + o.rank) : 1) * (gal ? 0.7 : neu ? 0.4 : dark ? 0.6 : 1), r = o.r * pr, c = col(o.side);
       g.globalAlpha = Math.max(0, o.a) * (o.rank <= 3 || dark ? 1 : 0.7);
       if (o.hot) { g.fillStyle = '#f9731633'; g.beginPath(); g.arc(o.x, o.y, r + 5, 0, 6.283); g.fill(); }
+      if (nst && o.st === 1) { const al = g.globalAlpha, sty = a.style, w = (o.fin || 50) / 100;
+        // 節點特效：流星拖尾（多方向下拖、空方向上拖）、彗尾背向中心、星軌弧線、超新星爆發環、水波漣漪
+        if (sty === 'METEOR' || sty === 'COMET') { let ex, ey; if (sty === 'METEOR') { const L = (14 + 40 * w) * a.metTail; ex = o.x; ey = o.side === 'bull' ? o.y + r + L : o.y - r - L; }
+            else { const dx = o.x - cx(o.side), dy = o.y - cy, m = Math.hypot(dx, dy) || 1, L = (20 + 60 * w) * a.comTail; ex = o.x + dx / m * L; ey = o.y + dy / m * L; }
+          const gr = g.createLinearGradient(o.x, o.y, ex, ey); gr.addColorStop(0, mix(c, 0.3)); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.strokeStyle = gr; g.globalAlpha = al * 0.9; g.lineWidth = r * (sty === 'COMET' ? 1.5 : 1.1); g.lineCap = 'round'; g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(ex, ey); g.stroke(); g.lineCap = 'butt'; }
+        else if (sty === 'TRAIL') { const ox = cx(o.side), rr = Math.hypot(o.x - ox, o.y - cy); if (rr > 4) { const an = Math.atan2(o.y - cy, o.x - ox), sl = 0.6 * a.trlLen, dr = sg(o.side); g.strokeStyle = c; g.globalAlpha = al * 0.55; g.lineWidth = Math.max(1, r * 0.8); g.beginPath(); g.arc(ox, cy, rr, dr > 0 ? an - sl : an, dr > 0 ? an : an + sl); g.stroke(); } }
+        else if (sty === 'NOVA') { const p = (E.clk * a.novSpd * 0.3 + o.rank * 0.37 + (o.side === 'bull' ? 0 : 0.5)) % 1; if (p < 0.3) { const q = p / 0.3, R = r + q * (18 + Math.max(0, 8 - o.rank) * 6) * a.novSize; g.strokeStyle = mix(c, 0.4); g.globalAlpha = al * (1 - q); g.lineWidth = 1 + 2.5 * (1 - q); g.beginPath(); g.arc(o.x, o.y, R, 0, 6.283); g.stroke(); g.fillStyle = '#fff'; for (let j = 0; j < 8; j++) { const an = j * 0.785 + o.rank; g.fillRect(o.x + Math.cos(an) * R * 1.2 - 1, o.y + Math.sin(an) * R * 1.2 - 1, 2, 2); } } }
+        else if (sty === 'RIPPLE') { g.strokeStyle = c; g.lineWidth = 1.2; for (let j = 0; j < 3; j++) { const p = (E.clk * a.ripSpd * 0.45 + j / 3 + o.rank * 0.21) % 1; g.globalAlpha = al * (1 - p) * (0.2 + 0.5 * w); g.beginPath(); g.arc(o.x, o.y, r + p * (24 + 40 * w) * a.ripAmp, 0, 6.283); g.stroke(); } }
+        g.globalAlpha = al; g.lineWidth = 1; }
       if (neu) {
         // 網路節點：柔光＋側色環＋白色核心
         const al = g.globalAlpha; g.fillStyle = c; g.globalAlpha = al * 0.12; g.beginPath(); g.arc(o.x, o.y, r * 4, 0, 6.283); g.fill(); g.globalAlpha = al * 0.25; g.beginPath(); g.arc(o.x, o.y, r * 2.4, 0, 6.283); g.fill();
@@ -8361,7 +8433,18 @@ function starFx(cv, src) {
       if (o.rp > 0) { g.strokeStyle = '#fbbf24'; g.globalAlpha = o.rp; g.beginPath(); g.arc(o.x, o.y, r + (1 - o.rp) * 18, 0, 6.283); g.stroke(); o.rp = Math.max(0, o.rp - dt * 1.6); }
       if (moving && a.magnet && o.rank === 1 && o.st === 1) { const f = (E.t * a.magSpd + (o.side === 'bull' ? 0 : 0.5)) % 1; g.strokeStyle = c; g.globalAlpha = (1 - f) * 0.6; g.lineWidth = 1; g.beginPath(); g.arc(o.x, o.y, r + 4 + f * a.magR, 0, 6.283); g.stroke(); }
       if (d.sel === s) { g.globalAlpha = 1; g.strokeStyle = dark ? '#fff' : C.tx; g.lineWidth = 2; g.beginPath(); g.arc(o.x, o.y, r + 4, 0, 6.283); g.stroke(); }
-      if (o.rank <= a.labelN && o.st === 1) { g.globalAlpha = Math.max(0, o.a); g.fillStyle = dark ? '#fff' : C.tx; g.font = '600 11px system-ui,sans-serif'; g.fillText(s, o.x, o.y - r - 5); }
+      if (o.rank <= a.labelN && o.st === 1) LB.push([o, s, r, c]);
+      g.globalAlpha = 1; g.lineWidth = 1;
+    });
+    // 代號標籤最後畫（不被其他星點蓋住）；名次大的先畫，第 1 名在最上層
+    LB.sort((p, q) => q[0].rank - p[0].rank).forEach(([o, s, r, c]) => {
+      {
+        // 代號標籤：較大粗體，第 1 名再放大；預設加深色圓角底框＋多空色外框，讓主要代號在各種背景都清楚
+        const fs = Math.round(Math.max(9, Math.min(18, a.lblSize || 12)) * (o.rank === 1 ? 1.15 : 1)), yb = o.y - r - 7; g.font = `700 ${fs}px system-ui,sans-serif`; g.textAlign = 'center'; const al = Math.max(0, o.a);
+        if (a.lblBox !== false) { const bw = g.measureText(s).width + 10, bh = fs + 6, bx = o.x - bw / 2, by = yb - fs * 0.85 - 3; g.beginPath(); if (g.roundRect) g.roundRect(bx, by, bw, bh, bh / 2); else g.rect(bx, by, bw, bh);
+          g.globalAlpha = al * 0.8; g.fillStyle = dark ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.92)'; g.fill(); g.globalAlpha = al; g.strokeStyle = c; g.lineWidth = 1; g.stroke(); }
+        g.globalAlpha = al; g.fillStyle = dark ? '#fff' : C.tx; g.fillText(s, o.x, yb); }
+      g.globalAlpha = 1; g.lineWidth = 1;
       g.globalAlpha = 1; g.lineWidth = 1;
     });
     // 特效粒子
@@ -8458,10 +8541,20 @@ async function starSettings() {
       : an.style === 'HOLE' ? rg(an, 'density', '吸積盤粒子數量', 0.3, 1, 0.05) + rg(an, 'holeSpd', '旋轉速度', 0, 3, 0.1, '×') + rg(an, 'holeTilt', '盤面傾角（越小越扁）', 0.15, 0.7, 0.05) + rg(an, 'holeGlow', '光環亮度', 0, 1.5, 0.05, '×')
       : an.style === 'RADAR' ? rg(an, 'radSpd', '掃描速度', 0.2, 3, 0.1, '×') + rg(an, 'radTrail', '餘暉長度', 0.2, 2.5, 0.1, '×') + rg(an, 'radRings', '同心環數', 2, 6, 1, ' 圈')
       : an.style === 'HIVE' ? rg(an, 'hivSize', '格子大小', 7, 22, 1, ' px') + rg(an, 'hivHeat', '熱度擴散範圍', 0.4, 2.5, 0.1, '×') + rg(an, 'hivPulse', '呼吸起伏', 0, 2.5, 0.1, '×')
+      : an.style === 'METEOR' ? rg(an, 'metSpd', '流星速度', 0.2, 3, 0.1, '×') + rg(an, 'metAmt', '流星數量', 0.3, 2, 0.1, '×') + rg(an, 'metTail', '拖尾長度', 0.3, 2.5, 0.1, '×')
+      : an.style === 'COMET' ? rg(an, 'comSpd', '繞行速度', 0, 3, 0.1, '×') + rg(an, 'comTail', '彗尾長度', 0.3, 2.5, 0.1, '×')
+      : an.style === 'NEBULA' ? rg(an, 'nebGlow', '星雲亮度', 0, 2, 0.1, '×') + rg(an, 'nebSpd', '翻湧速度', 0, 3, 0.1, '×')
+      : an.style === 'NOVA' ? rg(an, 'novSpd', '爆發頻率', 0.2, 3, 0.1, '×') + rg(an, 'novSize', '爆發大小', 0.3, 2.5, 0.1, '×')
+      : an.style === 'TRAIL' ? rg(an, 'trlSpd', '旋轉速度', 0, 3, 0.1, '×') + rg(an, 'trlLen', '軌跡長度', 0.3, 2.5, 0.1, '×')
+      : an.style === 'MERGE' ? rg(an, 'mrgSpd', '靠近週期速度', 0, 3, 0.1, '×') + rg(an, 'mrgPull', '潮汐拉扯', 0, 2, 0.1, '×')
+      : an.style === 'CONST' ? rg(an, 'cstLine', '連線亮度', 0, 2.5, 0.1, '×') + rg(an, 'cstTwk', '星光閃爍', 0, 2, 0.1, '×')
+      : an.style === 'RIPPLE' ? rg(an, 'ripSpd', '擴散速度', 0.2, 3, 0.1, '×') + rg(an, 'ripAmp', '波紋範圍', 0.3, 2.5, 0.1, '×')
+      : an.style === 'MATRIX' ? rg(an, 'mtxSpd', '落下速度', 0.2, 3, 0.1, '×') + rg(an, 'mtxAmt', '字元欄數', 0.3, 2, 0.1, '×')
+      : an.style === 'FIELD' ? rg(an, 'fldLines', '磁力線數', 3, 9, 1, ' 條') + rg(an, 'fldSpd', '流動速度', 0, 3, 0.1, '×')
       : rg(an, 'clsSpread', '星團擴散範圍', 0.6, 1.25, 0.05, '×') + `<div>${ck(an, 'clsLine', '中間分隔線')}</div>`;
     return `${sec('all', '整體', an.anim ? '速度 ' + an.speed + '×' : '動畫關閉', rg(an, 'speed', '動畫速度', 0.3, 2.5, 0.1, '×') + rg(an, 'height', '雷達高度（畫面比例）', 0.25, 0.7, 0.01) + rg(an, 'listSec', '排行更新間隔', 2, 15, 1, ' 秒') + rg(an, 'scanMin', '盤中重新分析間隔', 1, 15, 1, ' 分'), 'anim')}
       ${sec('style', '星團樣式', STY[an.style], `<div>${sg(an, 'style', STAR_STYLES).replace('style="margin:4px 0"', 'style="margin:4px 0;flex-wrap:wrap"')}</div>` + styBody)}
-      ${sec('node', '星點', (an.motion === 'PULSE' ? '能量脈動' : '引力向心') + ' · 標示前 ' + an.labelN + ' 名', rg(an, 'scale', '星點大小', 0.3, 1, 0.05) + `<div class="small" style="margin-top:4px">動態</div>${sg(an, 'motion', [['GRAVITY', '引力向心'], ['PULSE', '能量脈動']])}` + (an.motion === 'PULSE' ? rg(an, 'pulseAmp', '脈動幅度', 0.04, 0.4, 0.02) : '') + rg(an, 'turbulence', '擾動', 0, 1, 0.05) + rg(an, 'labelN', '標示代號的名次', 0, 6, 1, ' 名'))}
+      ${sec('node', '星點', (an.motion === 'PULSE' ? '能量脈動' : '引力向心') + ' · 標示前 ' + an.labelN + ' 名', rg(an, 'scale', '星點大小', 0.3, 1, 0.05) + `<div class="small" style="margin-top:4px">動態</div>${sg(an, 'motion', [['GRAVITY', '引力向心'], ['PULSE', '能量脈動']])}` + (an.motion === 'PULSE' ? rg(an, 'pulseAmp', '脈動幅度', 0.04, 0.4, 0.02) : '') + rg(an, 'turbulence', '擾動', 0, 1, 0.05) + rg(an, 'labelN', '標示代號的名次', 0, 6, 1, ' 名') + rg(an, 'lblSize', '代號字級（第 1 名再放大）', 9, 18, 1, ' px') + `<div>${ck(an, 'lblBox', '代號加底框（醒目）')}</div>`)}
       ${sec('eject', '跳離特效', EJ[an.eject], `<div>${sg(an, 'eject', Object.entries(EJ))}</div>` + (an.eject === 'DISSOLVE' ? '' : rg(an, 'ejectAmt', '碎片數量與飛散力道', 0.3, 2.5, 0.1, '×')) + rg(an, 'ejectDur', '持續時間', 0.4, 2.5, 0.1, '×'))}
       ${sec('beam', '大量光束', '量比 ≥ ' + an.whaleX + ' 倍', rg(an, 'beamSec', '光束發射間隔', 0.4, 4, 0.1, ' 秒'), 'whaleBeam', rg(an, 'whaleX', '大量門檻（量比 ≥，也決定金色外環）', 1.2, 5, 0.1, ' 倍'))}
       ${sec('magnet', '磁吸脈衝', '第 1 名外擴波紋', rg(an, 'magSpd', '波紋速度', 0.2, 2, 0.05, '×') + rg(an, 'magR', '擴散範圍', 10, 60, 1, ' px'), 'magnet')}
@@ -8469,7 +8562,8 @@ async function starSettings() {
       ${sec('haze', '星雲光暈', '兩側底光', rg(an, 'hazeA', '光暈強度', 0.05, 0.6, 0.01) + rg(an, 'hazeR', '光暈範圍', 0.8, 2, 0.05, '×'), 'haze')}
       <div style="text-align:right;margin-top:4px"><button type="button" class="btn sm" data-rs="*">動畫全部回預設</button></div>`; };
   const OPEN = new Set(['style']);
-  const RS = { all: ['anim', 'speed', 'height', 'listSec', 'scanMin'], style: ['density', 'galSpin', 'galBright', 'galCore', 'neuLink', 'neuPulse', 'neuDust', 'clsSpread', 'clsLine', 'dstRise', 'dstTwk', 'dstBokeh', 'orbSpd', 'orbTilt', 'orbLine', 'aurBands', 'aurAmp', 'aurSpd', 'holeSpd', 'holeTilt', 'holeGlow', 'radSpd', 'radTrail', 'radRings', 'hivSize', 'hivHeat', 'hivPulse'], node: ['scale', 'motion', 'pulseAmp', 'turbulence', 'labelN'],
+  const RS = { all: ['anim', 'speed', 'height', 'listSec', 'scanMin'], style: ['density', 'galSpin', 'galBright', 'galCore', 'neuLink', 'neuPulse', 'neuDust', 'clsSpread', 'clsLine', 'dstRise', 'dstTwk', 'dstBokeh', 'orbSpd', 'orbTilt', 'orbLine', 'aurBands', 'aurAmp', 'aurSpd', 'holeSpd', 'holeTilt', 'holeGlow', 'radSpd', 'radTrail', 'radRings', 'hivSize', 'hivHeat', 'hivPulse',
+    'metSpd', 'metAmt', 'metTail', 'comSpd', 'comTail', 'nebGlow', 'nebSpd', 'novSpd', 'novSize', 'trlSpd', 'trlLen', 'mrgSpd', 'mrgPull', 'cstLine', 'cstTwk', 'ripSpd', 'ripAmp', 'mtxSpd', 'mtxAmt', 'fldLines', 'fldSpd'], node: ['scale', 'motion', 'pulseAmp', 'turbulence', 'labelN', 'lblSize', 'lblBox'],
     eject: ['eject', 'ejectAmt', 'ejectDur'], beam: ['whaleBeam', 'whaleX', 'beamSec'], magnet: ['magnet', 'magSpd', 'magR'], flow: ['flow', 'flowAmt', 'flowSpd'], haze: ['haze', 'hazeA', 'hazeR'] };
   let eng = null;
   const ok = await dialog('雙極星團雷達設定', `<div style="position:sticky;top:-18px;z-index:3;background:var(--card);padding:2px 0 4px"><canvas id="stPv" style="width:100%;height:170px;display:block;border:1px solid var(--border);border-radius:10px"></canvas>
