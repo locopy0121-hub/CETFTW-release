@@ -1235,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.454","sha":"9379ba2","at":"2026-12-02 16:33"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"27a91a5","at":"2026-12-03 10:38"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -1258,14 +1258,14 @@ function rtStatusText() {
   return tw + '\n' + us + (S.lastTick ? '\n最近更新：' + hm(S.lastTick) + (document.hidden && S.pref.bgRefresh !== '1' ? '（背景暫停中）' : '') : '');
 }
 // ───────── 版面 ─────────
-const NAV = [['', '總覽', '🏠'], ['watch', '行情', '📈'], ['hold', '持股', '💼'], ['trades', '交易', '🧾'], ['div', '股息', '💰'], ['analysis', '分析', '📊'], ['dash', '個股儀表板', '🧭'], ['compare', '比較', '⚖️'], ['screener', '選股器', '🔎'], ['calendar', '行事曆', '📅'], ['sim', '模擬交易', '🎮'], ['strategy', '策略回測', '🧪'], ['tools', '工具', '🧮'],
+const NAV = [['', '總覽', '🏠'], ['watch', '行情', '📈'], ['hold', '持股', '💼'], ['trades', '交易', '🧾'], ['div', '股息', '💰'], ['analysis', '分析', '📊'], ['dash', '個股儀表板', '🧭'], ['compare', '比較', '⚖️'], ['screener', '選股器', '🔎'], ['asearch', '進階搜尋', '🧲'], ['calendar', '行事曆', '📅'], ['sim', '模擬交易', '🎮'], ['strategy', '策略回測', '🧪'], ['tools', '工具', '🧮'],
   ['alerts', '提醒', '🔔'], ['market', '市場', '🌐'], ['news', '新聞', '📰'], ['cash', '現金與帳戶', '🏦'], ['tax', '年度報稅', '🧾'], ['member', '會員', '👤'], ['settings', '設定', '⚙️']];
 const BOTTOM = ['', 'watch', 'hold', 'market', 'more'];
 // 功能分類（側欄、更多頁）：依使用情境分四群
-const NAV_GROUPS = [['資產', ['', 'hold', 'trades', 'div', 'cash', 'tax']], ['行情與研究', ['watch', 'market', 'screener', 'news', 'calendar', 'compare']],
+const NAV_GROUPS = [['資產', ['', 'hold', 'trades', 'div', 'cash', 'tax']], ['行情與研究', ['watch', 'market', 'screener', 'asearch', 'news', 'calendar', 'compare']],
   ['分析與工具', ['dash', 'analysis', 'alerts', 'sim', 'strategy', 'tools']], ['帳號', ['member', 'settings']]];
 const NAV_DESC = { strategy: '自訂均線、RSI、KD、突破進出場條件，回測勝率與報酬', tax: '年度已實現、股利所得、合併／分開計稅試算、海外所得最低稅負', '': '資產總覽、今日損益、指數與漲跌停', hold: '持股明細、成本、報酬與占比', trades: '交易紀錄、篩選、匯入匯出', div: '股息日曆、歷年股息、預估年股息', cash: '現金流紀錄與證券帳戶',
-  watch: '自選行情、行情牆、熱度圖', market: '大盤、類股、排行、美股與 ETF', news: '財經新聞與關鍵字搜尋', calendar: '除權息、股利發放、總經事件', compare: '多檔走勢與報酬相關係數', screener: '全市場條件選股：殖利率、本益比、營收、法人',
+  watch: '自選行情、行情牆、熱度圖', market: '大盤、類股、排行、美股與 ETF', news: '財經新聞與關鍵字搜尋', calendar: '除權息、股利發放、總經事件', compare: '多檔走勢與報酬相關係數', screener: '全市場條件選股：殖利率、本益比、營收、法人', asearch: '下拉選單組合訊號、進場條件、技術面與基本面，搜尋台股／ETF／美股',
   dash: '單一個股的技術、籌碼、基本面、股息、新聞彙整，點方塊看詳細圖表',
   analysis: '每年報酬、近 12 個月與投資組合分析', alerts: '到價與事件提醒', sim: '模擬持股與下單練習', tools: '交易成本、漲跌停價、定期定額複利試算',
   member: '會員方案、帳號同步、LINE 綁定', settings: '外觀、版面、即時行情、資料' };
@@ -1301,7 +1301,7 @@ function shell() {
   const botHtml = BOTTOM.map((r) => { const it = NAV.find((x) => x[0] === r) || ['more', '更多', '☰']; return `<a href="#/${r}" data-r="${r}"><span class="ic">${it[2]}</span><span>${it[1]}</span></a>`; }).join('');
   $('#app').innerHTML = `<div class="shell">
     <aside class="side"><div class="brand"><div class="logo">台</div>台美股資產</div>
-      <div class="search gsearch"><input id="gs" placeholder="搜尋個股（按 / ）" autocomplete="off"><div class="res hide"></div></div>
+      <div class="search gsearch"><input id="gs" placeholder="搜尋個股（按 / ）" autocomplete="off"><div class="res hide"></div><a href="#/asearch" class="small" style="display:block;margin:4px 2px 0">🧲 進階搜尋（訊號／進場條件）</a></div>
       <nav class="nav">${navHtml}</nav>
       <div class="foot">${dlAppHtml()}<div id="mb"></div><div class="small syncst" style="margin-top:6px"></div>${webVerHtml()}</div></aside>
     <main class="main" id="view"></main>
@@ -3244,7 +3244,7 @@ VIEWS.screener = {
   title: '選股器',
   render() {
     if (!S.pref.scr) S.pref.scr = { c: SCR_P[0][1], s: SCR_P[0][2], d: SCR_P[0][3], p: SCR_P[0][0] };
-    return head('選股器', '<button class="btn" id="scrR">重新整理</button>') + '<div id="dyn"><div class="card empty">讀取全市場資料中（上市＋上櫃約 1,800 檔）…</div></div>';
+    return head('選股器', '<button class="btn" data-go="#/asearch">進階搜尋</button><button class="btn" id="scrR">重新整理</button>') + '<div id="dyn"><div class="card empty">讀取全市場資料中（上市＋上櫃約 1,800 檔）…</div></div>';
   },
   bind() { $('#scrR').onclick = () => { SCR_U = null; this.fill(); }; },
   syms() { return []; },
@@ -3277,6 +3277,192 @@ VIEWS.screener = {
     $('#scrS').onchange = (e) => { st.s = e.target.value; savePref(); this.fill(); }; $('#scrD').onchange = (e) => { st.d = +e.target.value; savePref(); this.fill(); };
     $('#scrSave').onclick = async () => { let n = ''; const ok = await dialog('儲存條件', `<div class="field"><label>名稱</label><input id="scrN" value="${esc(st.p || '我的條件')}" maxlength="12"></div><div id="merr" class="small up"></div>`, [['', '取消'], ['ok', '儲存', 'primary']], (root) => () => { n = $('#scrN', root).value.trim(); return !n ? '請輸入名稱' : SCR_P.some((p) => p[0] === n) ? '不可與預設條件同名' : null; }); if (ok !== 'ok') return; if (!n || SCR_P.some((p) => p[0] === n)) return; S.pref.scrMine = mine.filter((m) => m[0] !== n).concat([[n, JSON.parse(JSON.stringify(st.c)), st.s, st.d]]); st.p = n; savePref(); this.fill(); };
     if ($('#scrDel')) $('#scrDel').onclick = () => { S.pref.scrMine = mine.filter((m) => m[0] !== st.p); st.p = ''; savePref(); this.fill(); };
+  },
+};
+// ───────── 進階搜尋（訊號／進場條件；兩段式：先用行情與基本面縮小範圍，再逐檔計算綜合評估、K 線、三環與進場評估總結） ─────────
+// 條件：[鍵, 名稱, 群組, 選項 [[值, 文字]], 判斷 (r, v) => bool, 第一段可先篩(pre)]；r＝asCalc 結果（含 f 行情列）
+const AS_GRP = [['sig', '訊號與進場條件'], ['tech', '技術面'], ['mkt', '行情與基本面']];
+const AS_LV = (r) => (r.src === 'kl' ? r.kl : r.src === 'rg' ? r.rgLv : r.adv);
+const AS_F = [
+  ['td', '進場評估總結', 'sig', [['MET', '條件符合'], ['WAIT', '等待回測'], ['OK', '條件符合或等待回測'], ['NOT', '條件未符合']], (r, v) => r.td && (v === 'OK' ? r.td !== 'NOT' : r.td === v)],
+  ['rr', '現價風報比', 'sig', [['1.5', '≥ 1:1.5'], ['2', '≥ 1:2'], ['3', '≥ 1:3']], (r, v) => r.rr != null && r.rr >= +v],
+  ['rings', '三環條件', 'sig', [['1', '≥ 1/3'], ['2', '≥ 2/3'], ['3', '3/3 條件成立'], ['brk', '已破停損']], (r, v) => r.rg != null && (v === 'brk' ? r.rgBrk : r.rg >= +v && !r.rgBrk)],
+  ['kdir', 'K 線形態方向', 'sig', [['2', '強烈偏多'], ['1', '偏多以上'], ['0', '中性'], ['-1', '偏空以下']], (r, v) => (v === '0' ? r.kdir === 0 : +v > 0 ? r.kdir >= +v : r.kdir <= +v)],
+  ['kpat', '近 3 根 K 棒形態', 'sig', [['bull', '出現多方形態'], ['bear', '出現空方形態'], ['none', '沒有形態']], (r, v) => (v === 'bull' ? r.patB > 0 : v === 'bear' ? r.patS > 0 : !r.patB && !r.patS)],
+  ['score', '綜合評估分數', 'sig', [['55', '≥ 55'], ['60', '≥ 60'], ['70', '≥ 70'], ['l40', '≤ 40']], (r, v) => r.score != null && (v === 'l40' ? r.score <= 40 : r.score >= +v)],
+  ['conf', '評估信心度', 'sig', [['60', '≥ 60%'], ['75', '≥ 75%']], (r, v) => r.conf != null && r.conf >= +v],
+  ['star', '雙極星團', 'sig', [['bull', '多方看漲成員'], ['bear', '空方看跌成員'], ['rank', '多方排行（含候選）']], (r, v) => (v === 'bull' ? r.starB : v === 'bear' ? r.starS : r.starR)],
+  ['trend', '均線趨勢', 'tech', [['bull', '多頭排列（價＞MA20＞MA60）'], ['up20', '站上月線'], ['dn20', '跌破月線'], ['bear', '空頭排列']], (r, v) => r.ma20 != null && (v === 'bull' ? r.ma60 != null && r.px > r.ma20 && r.ma20 > r.ma60 : v === 'up20' ? r.px > r.ma20 : v === 'dn20' ? r.px < r.ma20 : r.ma60 != null && r.px < r.ma20 && r.ma20 < r.ma60)],
+  ['loc', '支撐壓力位置', 'tech', [['S', '接近支撐'], ['R', '接近壓力'], ['A', '突破前 20 根高點'], ['B', '跌破前 20 根低點'], ['M', '區間中段']], (r, v) => r.loc === v],
+  ['key', '三關價', 'tech', [['up', '站上上關'], ['mu', '中關之上'], ['md', '中關之下'], ['dn', '跌破下關']], (r, v) => r.key === v],
+  ['band', '一年價格位階', 'tech', [['lo', '低檔／偏低'], ['mid', '中低／中高'], ['hi', '偏高／高檔']], (r, v) => r.band === v],
+  ['p52', '52 週位置', 'tech', [['hi', '接近一年高點（≥ 90%）'], ['lo', '接近一年低點（≤ 10%）'], ['mid', '中間（10%～90%）']], (r, v) => r.p52 != null && (v === 'hi' ? r.p52 >= 0.9 : v === 'lo' ? r.p52 <= 0.1 : r.p52 > 0.1 && r.p52 < 0.9)],
+  ['rsi', 'RSI(14)', 'tech', [['lt30', '< 30 超賣'], ['30', '30～50'], ['50', '50～70'], ['gt70', '> 70 超買']], (r, v) => r.rsi != null && (v === 'lt30' ? r.rsi < 30 : v === '30' ? r.rsi >= 30 && r.rsi < 50 : v === '50' ? r.rsi >= 50 && r.rsi <= 70 : r.rsi > 70)],
+  ['kd', 'KD', 'tech', [['gold', '黃金交叉'], ['dead', '死亡交叉'], ['up', 'K > D'], ['dn', 'K < D'], ['low', 'K < 20 低檔']], (r, v) => r.kK != null && (v === 'gold' ? r.kdX === 1 : v === 'dead' ? r.kdX === -1 : v === 'up' ? r.kK > r.kD : v === 'dn' ? r.kK < r.kD : r.kK < 20)],
+  ['bias', '月線乖離', 'tech', [['gt10', '> +10%'], ['in5', '±5% 以內'], ['lt10', '< −10%']], (r, v) => r.bias != null && (v === 'gt10' ? r.bias > 10 : v === 'lt10' ? r.bias < -10 : Math.abs(r.bias) <= 5)],
+  ['volr', '量比（對 5 日均量）', 'tech', [['1.5', '≥ 1.5 倍'], ['2', '≥ 2 倍'], ['lt07', '≤ 0.7 倍']], (r, v) => r.volr != null && (v === 'lt07' ? r.volr <= 0.7 : r.volr >= +v)],
+  ['vp', '量價狀態', 'tech', [['C', '帶量'], ['D', '量縮'], ['DT', '創高量縮'], ['DB', '創低量縮']], (r, v) => r.vp === v],
+  ['atr', '波動（ATR）', 'tech', [['lt2', '< 2%'], ['2', '2%～4%'], ['gt4', '> 4%']], (r, v) => r.atr != null && (v === 'lt2' ? r.atr < 2 : v === '2' ? r.atr >= 2 && r.atr <= 4 : r.atr > 4)],
+  ['chg', '漲跌幅', 'mkt', [['3', '≥ +3%'], ['0', '上漲'], ['n0', '下跌'], ['n3', '≤ −3%']], (r, v) => r.f.chg != null && (v === '3' ? r.f.chg >= 3 : v === '0' ? r.f.chg > 0 : v === 'n0' ? r.f.chg < 0 : r.f.chg <= -3), 1],
+  ['price', '股價', 'mkt', [['l50', '< 50'], ['50', '50～200'], ['200', '200～1,000'], ['g1000', '> 1,000']], (r, v) => r.f.price != null && (v === 'l50' ? r.f.price < 50 : v === '50' ? r.f.price >= 50 && r.f.price < 200 : v === '200' ? r.f.price >= 200 && r.f.price <= 1000 : r.f.price > 1000), 1],
+  ['val', '成交金額（台股／ETF）', 'mkt', [['1', '≥ 1 億'], ['5', '≥ 5 億'], ['20', '≥ 20 億']], (r, v) => r.f.val != null && r.f.val >= +v, 1],
+  ['y', '殖利率（台股）', 'mkt', [['3', '≥ 3%'], ['5', '≥ 5%'], ['7', '≥ 7%']], (r, v) => r.f.y != null && r.f.y >= +v, 1],
+  ['pe', '本益比（台股）', 'mkt', [['10', '< 10'], ['15', '< 15'], ['20', '< 20'], ['g30', '> 30']], (r, v) => r.f.pe != null && (v === 'g30' ? r.f.pe > 30 : r.f.pe < +v), 1],
+  ['pb', '股價淨值比（台股）', 'mkt', [['1', '< 1'], ['1.5', '< 1.5'], ['g3', '> 3']], (r, v) => r.f.pb != null && (v === 'g3' ? r.f.pb > 3 : r.f.pb < +v), 1],
+  ['yoy', '月營收年增（台股）', 'mkt', [['0', '> 0%'], ['20', '> 20%'], ['50', '> 50%'], ['n0', '衰退']], (r, v) => r.f.yoy != null && (v === 'n0' ? r.f.yoy < 0 : r.f.yoy > +v), 1],
+  ['ti', '投信買賣超（台股）', 'mkt', [['0', '買超'], ['100', '≥ 100 張'], ['500', '≥ 500 張'], ['n0', '賣超']], (r, v) => r.f.ti != null && (v === 'n0' ? r.f.ti < 0 : v === '0' ? r.f.ti > 0 : r.f.ti >= +v), 1],
+  ['fi', '外資買賣超（台股）', 'mkt', [['0', '買超'], ['1000', '≥ 1,000 張'], ['n0', '賣超']], (r, v) => r.f.fi != null && (v === 'n0' ? r.f.fi < 0 : v === '0' ? r.f.fi > 0 : r.f.fi >= +v), 1],
+  ['ii', '三大法人合計（台股）', 'mkt', [['0', '買超'], ['n0', '賣超']], (r, v) => r.f.ii != null && (v === 'n0' ? r.f.ii < 0 : r.f.ii > 0), 1],
+];
+const AS_SIG = [['', '不限'], ['b2', '訊號偏多'], ['b1', '略偏多以上'], ['z', '待回測／觀望'], ['w1', '偏弱以下'], ['w2', '訊號轉弱']];
+const AS_SORT = [['score', '綜合評估分數'], ['sig', '訊號強度'], ['rr', '現價風報比'], ['rings', '三環'], ['kstr', 'K 線強度'], ['conf', '信心度'], ['chg', '漲跌幅'], ['val', '成交金額']];
+const AS_DEF = { mk: 'TW', range: 'hot', n: 60, src: 'adv', sig: 'b2', sort: 'score', lev: 1, c: {} };
+const AS_P = [['偏多・台股', { mk: 'TW', sig: 'b2' }], ['條件符合', { mk: 'ALL', sig: '', sort: 'rr', c: { td: 'MET' } }], ['三環 3/3', { mk: 'ALL', src: 'rg', sig: '', sort: 'rings', c: { rings: '3' } }],
+  ['ETF 等待回測', { mk: 'ETF', sig: '', c: { td: 'WAIT' } }], ['超賣止跌', { mk: 'ALL', sig: '', c: { rsi: 'lt30', kpat: 'bull' } }], ['美股強勢量增', { mk: 'US', sig: 'b1', sort: 'chg', c: { trend: 'bull', volr: '1.5' } }],
+  ['高殖利率偏多', { mk: 'TW', sig: 'b1', c: { y: '5' } }], ['投信買超偏多', { mk: 'TW', sig: 'b1', sort: 'score', c: { ti: '100' } }]];
+function asCfg() { const c = S.pref.asr; if (!c || typeof c !== 'object') return (S.pref.asr = JSON.parse(JSON.stringify(AS_DEF))); if (!c.c) c.c = {}; return c; }
+function asSigOk(lv, v) { return !v || lv != null && (v === 'b2' ? lv >= 2 : v === 'b1' ? lv >= 1 : v === 'z' ? lv === 0 : v === 'w1' ? lv <= -1 : lv <= -2); }
+/** 行情列：台股＝選股器全市場（含估值、營收、法人）；ETF＝證交所每日行情（可排除槓桿／反向）；美股＝即時報價 */
+async function asRows(m, lev) {
+  if (m === 'TW') { try { return (await scrUniverse()).rows; } catch (e) { return []; } }
+  if (m === 'ETF') {
+    const all = await px('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL', 1800).catch(() => null);
+    return (Array.isArray(all) ? all : []).map((o) => { const c = nn(o.ClosingPrice), ch = nn(o.Change); return { s: String(o.Code || '').trim(), n: String(o.Name || '').trim(), price: c, chg: c > 0 && ch != null && c - ch > 0 ? ch / (c - ch) * 100 : null, lots: nn(o.TradeVolume) != null ? nn(o.TradeVolume) / 1000 : null, val: nn(o.TradeValue) != null ? nn(o.TradeValue) / 1e8 : null }; })
+      .filter((r) => /^00\d{2,4}[A-Z]?$/.test(r.s) && r.price > 0 && (lev || !/正2|反1|反向|槓桿|兩倍|2X/i.test(r.n)));
+  }
+  const set = new Set(STAR_US_CORE); D.quotes().map((q) => q.s).concat(holdings().map((h) => h.symbol)).filter(isUs).forEach((s) => set.add(s));
+  if (apHas()) try { const j = await apGet('/v1beta1/screener/stocks/most-actives?by=volume&top=40'); (j.most_actives || []).forEach((o) => { if (o.symbol && /^[A-Z.]+$/.test(o.symbol)) set.add(apY(o.symbol)); }); } catch (e) {}
+  const syms = Array.from(set); await refreshQuotes(syms).catch(() => {});
+  return syms.map((s) => { const q = S.q[s] || {}; return { s, n: D.name(s), price: q.price || null, chg: q.price && q.prev ? (q.price / q.prev - 1) * 100 : null, val: null }; });
+}
+/** 第一段：依範圍取候選，套用可先篩的行情／基本面條件，再依成交金額取前 n 檔 */
+async function asPool(m, cfg, n) {
+  const pre = AS_F.filter((f) => f[5] && cfg.c[f[0]]);
+  const mine = new Set(D.quotes().map((q) => q.s).concat(holdings().map((h) => h.symbol)));
+  const inMk = (s) => (m === 'US' ? isUs(s) : m === 'ETF' ? !isUs(s) && /^00/.test(s) : !isUs(s) && !/^00/.test(s));
+  let rows = await asRows(m, cfg.lev);
+  if (cfg.range === 'mine') { const have = new Set(rows.map((r) => r.s)); const extra = Array.from(mine).filter((s) => inMk(s) && !have.has(s)); if (extra.length) await refreshQuotes(extra).catch(() => {});
+    rows = rows.filter((r) => mine.has(r.s)).concat(extra.map((s) => { const q = S.q[s] || {}; return { s, n: D.name(s), price: q.price || null, chg: q.price && q.prev ? (q.price / q.prev - 1) * 100 : null }; })); }
+  if (cfg.range === 'scr' && m === 'TW') { const st = S.pref.scr; if (st && st.c) rows = rows.filter((r) => st.c.every(([k, a, b]) => { const v = r[k]; return v != null && (a == null || v >= a) && (b == null || v <= b); })); }
+  rows = rows.filter((r) => pre.every((f) => f[4]({ f: r }, cfg.c[f[0]])));
+  const total = rows.length;
+  if (cfg.range !== 'mine') rows = rows.slice().sort((a, b) => (b.val || 0) - (a.val || 0) || (mine.has(b.s) ? 1 : 0) - (mine.has(a.s) ? 1 : 0)).slice(0, n);
+  return { rows, total };
+}
+/** 第二段：單一標的的全部指標（綜合評估、K 線、三環、進場評估總結、技術面）；15 分鐘快取 */
+const AS_C = {};
+async function asCalc(sym) {
+  const c = AS_C[sym]; if (c && Date.now() - c.at < 900000) return c.p;
+  const p = (async () => {
+    const b = await liveBars(sym, '2y'); if (!b || b.length < 60) return null;
+    const d = klineAnalyze(b); if (!d) return null;
+    const a = await entryAdviceCached(sym, 900000);
+    const q = S.q[sym] || {}; const us = isUs(sym), etf = !us && /^00/.test(sym); const price = q.price || b[b.length - 1].c;
+    let rs = null;
+    try { const w = weeklyBars(await liveBars(sym, '5y')); const wk = w.length >= 60 ? klineAnalyze(w) : null; const snap = us ? (v) => Math.round(v * 100) / 100 : (v) => twSnap(v, etf);
+      if (wk) rs = ringsEval(ringsInput(price, d, wk), S.pref.ringMode === 1 ? 1 : 0, snap, us ? 0.01 : twTick(price, etf), ringRule()); } catch (e) {}
+    const td = tdOf(a, price);
+    const cl = b.map((x) => x.c), n = cl.length - 1; const ma20 = sma(cl, 20)[n], ma60 = sma(cl, 60)[n];
+    const [K, Dd] = kdArr(b.map((x) => x.h), b.map((x) => x.l), cl);
+    const last = b[n]; const today = last.d === ymd() ? last.v : null; const hist = (today != null ? b.slice(0, -1) : b).slice(-5).map((x) => x.v).filter((v) => v > 0); const avg5 = hist.length ? hist.reduce((s, v) => s + v, 0) / hist.length : 0;
+    const volr = avg5 > 0 ? (today != null ? volRatio(today, avg5, us, volMinutesNow(us)) : (last.v || 0) / avg5) : null;
+    const y1 = b.slice(-250); const h52 = Math.max(...y1.map((x) => x.h)), l52 = Math.min(...y1.map((x) => x.l));
+    const base = last.d === ymd() && b.length > 1 ? b[n - 1] : last; const rg0 = base.h - base.l; const mid = (base.h + base.l) / 2;
+    const zone = ((a && a.src.find((s) => s.name === '一年價格位階')) || {}).note || ''; const zi = ['低檔', '偏低', '中低', '中高', '偏高', '高檔'].findIndex((z) => zone.includes('「' + z + '」'));
+    const pats = (d.latest || []).map((h) => KP[h.k][2]);
+    const rgLv = rs ? (rs.broken ? -2 : rs.level === 3 ? 2 : rs.level === 2 ? 1 : rs.level === 1 ? 0 : -1) : null;
+    return { s: sym, n: D.name(sym), px: price, adv: a ? a.level : null, advL: a ? a.label : '', score: a ? a.score : null, conf: a ? a.confidence : null, kl: d.entry ? d.entry.level : 0, klL: d.entry ? d.entry.label : '', kdir: d.dir, kstr: d.strength,
+      rg: rs ? rs.level : null, rgBrk: rs ? !!rs.broken : false, rgLv, td: td ? td.state : null, tdL: td ? td.label : '', rr: td && td.rr != null ? td.rr : rs && rs.rr > 0 ? rs.rr : null,
+      ma20, ma60, loc: d.x.loc, vp: d.x.vol, key: price > base.l + rg0 * 1.382 ? 'up' : price < base.h - rg0 * 1.382 ? 'dn' : price >= mid ? 'mu' : 'md', band: zi < 0 ? null : zi <= 1 ? 'lo' : zi <= 3 ? 'mid' : 'hi',
+      p52: h52 > l52 ? (price - l52) / (h52 - l52) : null, rsi: starRsi(cl.slice(-60)), kK: K[n], kD: Dd[n], kdX: K[n - 1] <= Dd[n - 1] && K[n] > Dd[n] ? 1 : K[n - 1] >= Dd[n - 1] && K[n] < Dd[n] ? -1 : 0,
+      bias: ma20 ? (price / ma20 - 1) * 100 : null, volr, atr: d.x.atr ? d.x.atr / price * 100 : null, patB: pats.filter((v) => v > 0).length, patS: pats.filter((v) => v < 0).length };
+  })().catch(() => null);
+  AS_C[sym] = { at: Date.now(), p }; return p;
+}
+/** 雙極星團：以最近一張快照判斷（成員＝非候選；排行＝含候選） */
+function asStar(r, m) {
+  const sn = store.get('star_snap_' + m, null) || {}; const f = (l) => (l || []).find((x) => x.symbol === r.s);
+  const b = f(sn.bull), e = f(sn.bear); r.starB = !!b && !b.cand; r.starS = !!e && !e.cand; r.starR = !!b;
+}
+const AS = { run: 0, seq: 0, prog: '', res: null };
+VIEWS.asearch = {
+  title: '進階搜尋',
+  render() {
+    return head('進階搜尋', '<button class="btn" data-go="#/screener">選股器</button>') + '<div id="asP"></div><div id="dyn"></div>';
+  },
+  bind() { this.panel(); this.show(); },
+  syms() { return []; },
+  panel() {
+    const cfg = asCfg(); const mine = S.pref.asMine || [];
+    const sel = (id, opts, v, w) => `<select id="${id}" style="width:${w || '100%'}">${opts.map(([k, t]) => `<option value="${k}" ${String(v) === String(k) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+    const fld = (lab, html) => `<div class="field" style="margin:0"><label class="small muted">${lab}</label>${html}</div>`;
+    const grid = (h) => `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${h}</div>`;
+    const cnt = (g) => AS_F.filter((f) => f[2] === g && cfg.c[f[0]]).length;
+    const open = S.pref.asOpen || {};
+    $('#asP').innerHTML = `<div class="chips" style="flex-wrap:wrap;margin-bottom:10px">${AS_P.map((p, i) => `<span class="chip" data-ap="${i}">${esc(p[0])}</span>`).join('')}${mine.map((p, i) => `<span class="chip" data-am="${i}">★ ${esc(p[0])}</span>`).join('')}</div>
+      <div class="card"><h2>搜尋條件<span class="r small muted">${AS_F.filter((f) => cfg.c[f[0]]).length} 項進階條件</span></h2>
+      ${grid(fld('市場', sel('asMk', [['TW', '台股'], ['ETF', 'ETF'], ['US', '美股'], ['ALL', '全部']], cfg.mk)) + fld('搜尋範圍', sel('asRg', [['hot', '成交金額前段'], ['mine', '自選＋持股'], ['scr', '選股器目前條件（台股）']], cfg.range))
+        + fld('分析檔數', sel('asN', [[30, '30 檔'], [60, '60 檔'], [120, '120 檔']], cfg.n)) + fld('訊號來源', sel('asSrc', [['adv', '綜合評估'], ['kl', 'K 線分析'], ['rg', '三環條件']], cfg.src))
+        + fld('訊號狀態', sel('asSig', AS_SIG, cfg.sig)) + fld('排序', sel('asSort', AS_SORT, cfg.sort)))}
+      ${cfg.mk === 'ETF' || cfg.mk === 'ALL' ? `<label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="asLev" ${cfg.lev ? '' : 'checked'}> ETF 排除槓桿／反向型</label>` : ''}
+      ${AS_GRP.map(([g, t]) => `<details data-ag="${g}" ${open[g] || cnt(g) ? 'open' : ''} style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">${t}${cnt(g) ? `<span class="tag" style="margin-left:6px">${cnt(g)}</span>` : ''}</summary><div style="margin-top:8px">
+        ${grid(AS_F.filter((f) => f[2] === g).map((f) => fld(esc(f[1]), sel('asf_' + f[0], [['', '不限']].concat(f[3]), cfg.c[f[0]] || ''))).join(''))}</div></details>`).join('')}
+      <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn primary" id="asGo">${AS.run ? '停止' : '開始搜尋'}</button><button class="btn" id="asSave">儲存條件</button><button class="btn" id="asReset">重設</button>
+        ${mine.length ? '<button class="btn" id="asDelM">管理我的條件</button>' : ''}</div>
+      <div class="small muted" style="margin-top:6px">先用行情與基本面條件縮小範圍，再逐檔計算綜合評估、K 線、三環與進場評估總結（4 檔同時，結果保留 15 分鐘）。標示「台股」的條件只適用台股，其他市場沒有該資料時不列入。</div></div>`;
+    const save = (re) => { savePref(); if (re) this.panel(); };
+    const bindSel = (id, k, num) => { const e = $('#' + id); if (e) e.onchange = () => { cfg[k] = num ? +e.value : e.value; save(true); }; };
+    bindSel('asMk', 'mk'); bindSel('asRg', 'range'); bindSel('asN', 'n', 1); bindSel('asSrc', 'src'); bindSel('asSig', 'sig'); bindSel('asSort', 'sort');
+    if ($('#asLev')) $('#asLev').onchange = (e) => { cfg.lev = e.target.checked ? 0 : 1; save(); };
+    AS_F.forEach((f) => { const e = $('#asf_' + f[0]); if (e) e.onchange = () => { if (e.value) cfg.c[f[0]] = e.value; else delete cfg.c[f[0]]; save(true); }; });
+    $$('[data-ag]').forEach((x) => x.ontoggle = () => { (S.pref.asOpen = S.pref.asOpen || {})[x.dataset.ag] = x.open; savePref(); });
+    const apply = (p) => { S.pref.asr = Object.assign(JSON.parse(JSON.stringify(AS_DEF)), JSON.parse(JSON.stringify(p)), { c: JSON.parse(JSON.stringify(p.c || {})) }); savePref(); this.panel(); this.go(); };
+    $$('[data-ap]').forEach((x) => x.onclick = () => apply(AS_P[+x.dataset.ap][1]));
+    $$('[data-am]').forEach((x) => x.onclick = () => apply(mine[+x.dataset.am][1]));
+    $('#asGo').onclick = () => { if (AS.run) { AS.run = 0; this.panel(); } else this.go(); };
+    $('#asReset').onclick = () => { S.pref.asr = JSON.parse(JSON.stringify(AS_DEF)); save(true); };
+    $('#asSave').onclick = async () => { let nm = ''; const ok = await dialog('儲存條件', `<div class="field"><label>名稱</label><input id="asNm" value="我的條件" maxlength="12"></div>`, [['', '取消'], ['ok', '儲存', 'primary']], (root) => () => { nm = $('#asNm', root).value.trim(); return nm ? null : '請輸入名稱'; });
+      if (ok !== 'ok' || !nm) return; S.pref.asMine = mine.filter((m) => m[0] !== nm).concat([[nm, JSON.parse(JSON.stringify(cfg))]]).slice(-20); save(true); toast('已儲存「' + nm + '」'); };
+    if ($('#asDelM')) $('#asDelM').onclick = async () => { let del = new Set(); const ok = await dialog('管理我的條件', mine.map((m, i) => `<label class="row" style="gap:6px;margin:4px 0"><input type="checkbox" data-amd="${i}"> ${esc(m[0])}</label>`).join('') + '<div class="small muted">勾選要刪除的條件</div>', [['', '取消'], ['ok', '刪除勾選', 'primary']], (root) => () => { del = new Set($$('[data-amd]', root).filter((x) => x.checked).map((x) => +x.dataset.amd)); return null; });
+      if (ok !== 'ok') return; S.pref.asMine = mine.filter((m, i) => !del.has(i)); save(true); };
+  },
+  async go() {
+    if (!can('KLINE')) { $('#dyn').innerHTML = lockCard('KLINE', '進階搜尋（訊號與進場條件）'); return; }
+    const cfg = JSON.parse(JSON.stringify(asCfg())); const id = ++AS.seq; AS.run = id; this.panel();
+    const prog = (t) => { AS.prog = t; if (S.route === 'asearch' && $('#asPg')) $('#asPg').textContent = t; };
+    $('#dyn').innerHTML = '<div class="card"><div id="asPg" class="small">準備中…</div></div>';
+    const mks = cfg.mk === 'ALL' ? ['TW', 'ETF', 'US'] : [cfg.mk]; const per = Math.max(10, Math.round(cfg.n / mks.length));
+    const pools = []; let total = 0;
+    for (const m of mks) { prog('取得' + { TW: '台股', ETF: 'ETF', US: '美股' }[m] + '候選…'); const p = await asPool(m, cfg, per).catch(() => ({ rows: [], total: 0 })); if (AS.run !== id) return; total += p.total; p.rows.forEach((r) => pools.push([m, r])); }
+    await refreshQuotes(pools.map(([, r]) => r.s)).catch(() => {}); if (AS.run !== id) return;
+    const post = AS_F.filter((f) => cfg.c[f[0]]); const out = []; let i = 0, done = 0;
+    const work = async () => { while (i < pools.length && AS.run === id) { const [m, row] = pools[i++]; const x = await asCalc(row.s).catch(() => null);
+      if (x) { const r = Object.assign({}, x, { m, f: row, src: cfg.src }); if (!r.n) r.n = row.n || row.s; if (r.f.chg == null && S.q[r.s] && S.q[r.s].prev) r.f.chg = (S.q[r.s].price / S.q[r.s].prev - 1) * 100; if (r.f.price == null) r.f.price = r.px;
+        if (cfg.c.star) asStar(r, m);
+        if (asSigOk(AS_LV(r), cfg.sig) && post.every((f) => f[4](r, cfg.c[f[0]]))) out.push(r); }
+      done++; prog('分析 ' + done + ' / ' + pools.length + ' 檔・符合 ' + out.length + ' 檔'); } };
+    await Promise.all([work(), work(), work(), work()]);
+    if (AS.run !== id) return;
+    AS.run = 0; AS.res = { cfg, out, n: pools.length, total, at: Date.now() }; if (S.route === 'asearch' && $('#asP')) { this.panel(); this.show(); }
+  },
+  show() {
+    if (AS.run) { $('#dyn').innerHTML = `<div class="card"><div id="asPg" class="small">${esc(AS.prog || '搜尋中…')}</div></div>`; return; }
+    const R = AS.res; if (!R) { if (!AS.run) $('#dyn').innerHTML = '<div class="card empty">選好條件後按「開始搜尋」，或點上方常用組合。</div>'; return; }
+    const { cfg, out } = R; const k = cfg.sort;
+    const val = (r) => (k === 'sig' ? AS_LV(r) * 100 + (r.score || 0) : k === 'rings' ? (r.rg || 0) * 10 + (r.rr || 0) : k === 'chg' ? r.f.chg : k === 'val' ? r.f.val : r[k]);
+    const list = out.slice().sort((a, b) => (val(b) ?? -1e9) - (val(a) ?? -1e9));
+    const sigL = (r) => (cfg.src === 'kl' ? r.klL : cfg.src === 'rg' ? (r.rg == null ? '—' : r.rgBrk ? '破停損' : '三環 ' + r.rg + '/3') : r.advL) || '—';
+    const tdC = (s) => (s === 'MET' ? advColor(2) : s === 'WAIT' ? '#f2b544' : advColor(-2));
+    const mkT = { TW: '台', ETF: 'ETF', US: '美' };
+    $('#dyn').innerHTML = `<div class="small muted" style="margin:10px 0">分析 ${R.n} 檔（第一段條件後共 ${R.total} 檔${R.total > R.n ? '，取成交金額前段' : ''}）・符合 ${out.length} 檔・${hm(R.at)} 更新</div>
+      ${list.length ? `<div class="card scroll-x" style="padding:6px 8px"><table class="tbl"><thead><tr><th style="text-align:left">股票</th><th>價格</th><th>漲跌幅</th><th>訊號</th><th>進場評估總結</th><th>三環</th><th>風報比</th><th>分數</th></tr></thead><tbody>
+      ${list.map((r) => `<tr class="click" data-go="#/s/${r.s}"><td class="nm" style="text-align:left">${esc(r.n)} <span class="muted small num">${r.s}</span>${cfg.mk === 'ALL' ? ` <span class="tag">${mkT[r.m]}</span>` : ''}</td>
+        <td class="num">${fmtPrice(r.px, isUs(r.s))}</td><td class="num ${cls(r.f.chg)}">${fmtPct(r.f.chg)}</td>
+        <td><span class="tag" style="background:${advColor(AS_LV(r) ?? 0)};color:#fff">${esc(sigL(r))}</span></td>
+        <td>${r.td ? `<span class="tag" style="background:${tdC(r.td)};color:#fff">${esc(r.tdL)}</span>` : '—'}</td>
+        <td class="num">${r.rg == null ? '—' : r.rgBrk ? '破停損' : r.rg + '/3'}</td><td class="num">${r.rr != null ? '1:' + r.rr.toFixed(1) : '—'}</td><td class="num">${r.score ?? '—'}</td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="card empty">沒有符合條件的標的，可放寬條件或增加分析檔數。</div>'}
+      <div class="small muted" style="margin-top:6px">訊號與進場評估總結依各分析模型規則計算（與個股頁同算法）；行情為最近報價與每日開放資料。篩選結果僅為條件比對成果，不構成投資建議；投資有風險，請自行評估並自負盈虧。</div>`;
   },
 };
 VIEWS.compare = {
