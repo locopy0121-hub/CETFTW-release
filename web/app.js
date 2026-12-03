@@ -1150,6 +1150,54 @@ function keyLevelsOf(b, sym) {
   const base = b[b.length - 1].d === ymd() ? b[b.length - 2] : b[b.length - 1]; const r = base.h - base.l; if (!(r >= 0)) return null;
   return { d: base.d, lv: [{ v: snap(base.l + r * 1.382), label: '上關', col: css('--up') }, { v: snap((base.h + base.l) / 2), label: '中關', col: '#E8B04B' }, { v: snap(base.h - r * 1.382), label: '下關', col: css('--down') }] };
 }
+/** 支撐壓力關卡預設（與 App SupportResistance.Cfg 相同）：cdp CDP、key 三關價、ma 均線、bb 布林、hl N 日高低；near 共振距離 %；win 只看現價 ±%（0＝全部） */
+const SR_DEF = { cdp: true, key: true, ma: true, bb: true, hl: true, near: 0.5, win: 0 };
+/**
+ * 支撐壓力關卡（與 App SupportResistance.levels 相同規則，案例 web/test/sr_cases.mjs）：
+ * b＝日 K（舊→新，可含今日即時 K），基準日＝不含 today 的最近一根；CDP／三關用基準日，均線／布林／高低點含最後一根。
+ * 同價合併、由高到低；現價以上＝壓力 R、以下＝支撐 S、相同＝P；n＝±near% 內不同指標群數（共振）。
+ */
+function srLevels(b, price, today, snap, cfg) {
+  const c = Object.assign({}, SR_DEF, cfg || {}); if (!b || b.length < 2 || !(price > 0)) return null;
+  const sn = snap || ((v) => Math.round(v * 100) / 100); const base = b[b.length - 1].d === today ? b[b.length - 2] : b[b.length - 1];
+  const out = []; const add = (v, name, g) => { if (v > 0 && isFinite(v)) out.push({ v: sn(v), name, g }); };
+  const H = base.h, L = base.l, C = base.c, r = H - L;
+  if (c.cdp && r >= 0) { const p = (H + L + 2 * C) / 4; add(p + r, 'CDP-最高值AH', 'cdp'); add(2 * p - L, 'CDP-近高值NH', 'cdp'); add(p, 'CDP-中價', 'cdp'); add(2 * p - H, 'CDP-近低值NL', 'cdp'); add(p - r, 'CDP-最低值AL', 'cdp'); }
+  if (c.key && r >= 0) { const k = c.keyLv; add(k ? k[0] : L + r * 1.382, '三關價-上關', 'key'); add(k ? k[1] : (H + L) / 2, '三關價-中關', 'key'); add(k ? k[2] : H - r * 1.382, '三關價-下關', 'key'); }
+  const cl = b.map((x) => x.c), n0 = cl.length; const avg = (n) => cl.slice(-n).reduce((a, x) => a + x, 0) / n;
+  if (c.ma) [5, 10, 20, 60, 120, 240].forEach((n) => { if (n0 >= n) add(avg(n), n + '日均價', 'ma'); });
+  if (c.bb && n0 >= 20) { const m = avg(20), sd = Math.sqrt(cl.slice(-20).reduce((a, x) => a + (x - m) ** 2, 0) / 20);
+    add(m + 2 * sd, 'B.Band-(20MA+2σ)', 'bb'); add(m + sd, 'B.Band-(20MA+1σ)', 'bb'); add(m - sd, 'B.Band-(20MA-1σ)', 'bb'); add(m - 2 * sd, 'B.Band-(20MA-2σ)', 'bb'); }
+  if (c.hl) [5, 20, 60, 120, 240].forEach((n) => { if (n0 >= n) { const w = b.slice(-n); add(Math.max(...w.map((x) => x.h)), n + '日最高價', 'hl'); add(Math.min(...w.map((x) => x.l)), n + '日最低價', 'hl'); } });
+  const m = new Map(); out.forEach((x) => { const k = x.v.toFixed(4); const e = m.get(k); if (e) { if (!e.names.includes(x.name)) e.names.push(x.name); e.gs.add(x.g); } else m.set(k, { v: x.v, names: [x.name], gs: new Set([x.g]) }); });
+  let rows = [...m.values()].sort((a, z) => z.v - a.v).map((x) => ({ v: x.v, names: x.names, gs: [...x.gs], side: x.v > price ? 'R' : x.v < price ? 'S' : 'P', pct: (x.v / price - 1) * 100 }));
+  rows.forEach((x) => { const s = new Set(); rows.forEach((y) => { if (Math.abs(y.v - x.v) / price * 100 <= c.near) y.gs.forEach((g) => s.add(g)); }); x.n = s.size; });
+  if (c.win > 0) rows = rows.filter((x) => Math.abs(x.pct) <= c.win);
+  const R = rows.filter((x) => x.side === 'R'), S2 = rows.filter((x) => x.side === 'S');
+  return { rows, res: R.length ? R[R.length - 1] : null, sup: S2.length ? S2[0] : null, base: base.d, price };
+}
+/** 支撐壓力卡片 HTML（個股進階分析）；設定存 S.pref.sr */
+function srCardHtml(sr, us) {
+  const c = Object.assign({}, SR_DEF, S.pref.sr || {}); const fp = (v) => fmtPrice(v, us);
+  const G = [['cdp', 'CDP'], ['key', '三關'], ['ma', '均線'], ['bb', '布林'], ['hl', '高低點']], W = [[0, '全部'], [5, '±5%'], [10, '±10%'], [20, '±20%']];
+  const chip = (k, t, on) => `<span class="chip${on ? ' on' : ''}" data-sr="${k}" style="cursor:pointer;padding:3px 10px;border-radius:12px;font-size:12px;background:${on ? 'var(--primary)' : 'var(--card2)'};color:${on ? '#fff' : 'var(--muted)'}">${t}</span>`;
+  const tile = (t, x, col) => `<div class="tile"><div class="k">${t}</div><div class="v num" style="color:${col}">${x ? fp(x.v) : '—'}</div><div class="s muted">${x ? fmtPct(x.pct, 2) + '・' + esc(x.names[0]) : '無'}</div></div>`;
+  const dots = (n) => n >= 2 ? `<span title="±${c.near}% 內有 ${n} 類指標" style="color:var(--warn);letter-spacing:-1px">${'●'.repeat(Math.min(4, n))}</span>` : '';
+  let body = ''; let put = false;
+  const nowRow = () => `<div class="row" style="background:var(--primary);color:#fff;border-radius:6px;padding:5px 8px;margin:2px 0;font-weight:700"><span class="num" style="width:76px">${fp(sr.price)}</span><span style="flex:1">▶ 現價</span><span class="small">基準 ${esc(sr.base)}</span></div>`;
+  sr.rows.forEach((x) => { if (!put && x.v <= sr.price) { body += nowRow(); put = true; }
+    const near = x === sr.res || x === sr.sup; const col = x.side === 'R' ? 'var(--up)' : x.side === 'S' ? 'var(--down)' : 'var(--text)';
+    body += `<div class="row" style="padding:6px 8px;border-bottom:1px solid var(--grid);${near ? 'background:var(--card2);border-radius:6px;' : ''}"><span class="num" style="width:76px;color:${col};${near ? 'font-weight:700' : ''}">${fp(x.v)}</span>` +
+      `<span style="flex:1;min-width:0">${x.names.map(esc).join('<span class="muted">／</span>')} ${dots(x.n)}${near ? `<span class="small" style="margin-left:4px;padding:0 6px;border-radius:8px;border:1px solid ${col};color:${col}">${x === sr.res ? '最近壓力' : '最近支撐'}</span>` : ''}</span>` +
+      `<span class="num small" style="width:62px;text-align:right;color:${col}">${fmtPct(x.pct, 1)}</span></div>`; });
+  if (!put) body += nowRow();
+  return `<h2>支撐壓力<span class="r small muted">${esc(sr.base)} 基準・共 ${sr.rows.length} 個關卡</span></h2>
+    <div class="grid g3">${tile('最近壓力', sr.res, 'var(--up)')}<div class="tile"><div class="k">現價</div><div class="v num">${fp(sr.price)}</div><div class="s muted">${sr.res && sr.sup ? '區間 ' + fmtPct((sr.res.v - sr.sup.v) / sr.price * 100, 1) : '—'}</div></div>${tile('最近支撐', sr.sup, 'var(--down)')}</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">${G.map(([k, t]) => chip(k, t, c[k])).join('')}<span style="width:8px"></span>${W.map(([w, t]) => chip('w' + w, t, c.win === w)).join('')}</div>
+    <div class="row small muted" style="padding:0 8px"><span style="width:76px">關卡價位</span><span style="flex:1">指標</span><span style="width:62px;text-align:right">距現價</span></div>
+    <div>${body}</div>
+    <div class="small muted" style="margin-top:6px">現價以上為壓力（紅）、以下為支撐（綠）；● 為 ±${c.near}% 內有多類指標重疊。CDP＝(H＋L＋2C)÷4，AH＝CDP＋(H−L)、NH＝2CDP−L、NL＝2CDP−H、AL＝CDP−(H−L)；布林為 20 日 ±1σ／±2σ。依公開日 K 計算、未調整除權息，僅供參考，不代表任何買賣建議。</div>`;
+}
 /** 參考價位虛線＋右欄標籤（三關價）；used 為已占用的標籤位置，避免重疊 */
 function drawLevels(g, lv, y, padL, W, padR, top, mainH, used = []) {
   (lv || []).forEach((l) => { const yy = y(l.v); if (!(yy >= top && yy <= top + mainH)) return;
@@ -1235,7 +1283,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.459","sha":"8e90a8a","at":"2026-12-03 22:09"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"30193d2","at":"2026-12-03 23:00"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2617,11 +2665,18 @@ VIEWS.s = {
     pv.forEach((x) => { const i = Math.min(11, Math.floor(((x.h + x.l + x.c) / 3 - lo) / bw)); bins[i] += x.v || 0; }); const bmax = Math.max(...bins, 1); const poc = bins.indexOf(bmax);
     el.innerHTML = `<div class="card"><h2>三關價<span class="r small muted">依 ${esc(base.d)} 高 ${fmtPx(base.h)}／低 ${fmtPx(base.l)}</span></h2><div class="grid g3">${kp.map(([k, v]) => `<div class="tile"><div class="k">${k}</div><div class="v num ${price >= v ? 'up' : 'down'}">${fmtPrice(v)}</div><div class="s muted">${price >= v ? '現價在上方' : '現價在下方'}</div></div>`).join('')}</div>
         <div class="small muted" style="margin-top:6px">上關＝L＋(H−L)×1.382、中關＝(H＋L)÷2、下關＝H−(H−L)×1.382；未調整除權息。</div></div>
+      <div class="card" id="proSr"></div>
       <div class="card" id="proBand"></div>
       <div class="card"><h2>分價量（近 60 日）</h2><div class="vp">${bins.map((v, i) => i).reverse().map((i) => { const p0 = lo + bw * i, p1 = p0 + bw; const here = price >= p0 && price < p1;
         return `<div class="row"><span class="num small" style="width:110px">${fmtPx(p0)}–${fmtPx(p1)}</span><div class="sp"><div style="height:12px;width:${(bins[i] / bmax * 100).toFixed(1)}%;background:${i === poc ? 'var(--warn)' : here ? 'var(--primary)' : '#475569'};border-radius:3px"></div></div><span class="small muted" style="width:70px;text-align:right">${fmtVol(bins[i])}</span></div>`; }).join('')}</div>
         <div class="small muted" style="margin-top:6px">橘色為成交最密集的價區（籌碼支撐／壓力），藍色為目前價格所在區間。</div></div>
       <div class="card" id="season"><h2>月份漲跌</h2><div class="muted small">載入中…</div></div>`;
+    { const drawSr = () => { const el2 = $('#proSr'); if (!el2) return; const sr = srLevels(b, price, today, snap, Object.assign({}, S.pref.sr || {}, { keyLv: kp.map((x) => x[1]) }));
+        if (!sr) { el2.innerHTML = '<h2>支撐壓力</h2><div class="small muted">資料不足</div>'; return; }
+        el2.innerHTML = srCardHtml(sr, us);
+        $$('[data-sr]', el2).forEach((x) => x.onclick = () => { const k = x.dataset.sr; const c = Object.assign({}, SR_DEF, S.pref.sr || {});
+          if (k[0] === 'w' && /^w\d+$/.test(k)) c.win = +k.slice(1); else c[k] = !c[k]; S.pref.sr = c; savePref(); drawSr(); }); };
+      drawSr(); }
     { const bd = bandInfo(b, price); const ss = bandSeries(b); const pb = $('#proBand');
       if (bd && ss && pb) { pb.innerHTML = bandCardHtml('價格位階（近一年）', bd, price, fmtPx, 'proBz'); requestAnimationFrame(() => drawBandZ($('#proBz'), ss, price, bd)); }
       else if (pb) pb.innerHTML = '<h2>價格位階（近一年）</h2><div class="small muted">需要至少 60 個交易日的日 K 才能計算位階（目前 ' + b.length + ' 日）。</div>'; }
@@ -5029,7 +5084,9 @@ Object.assign(VIEWS.s, {
           dChart({ labels: b.slice(-120).map((x) => x.d), lines: [{ v: cl.slice(-120), c: 'var(--primary)', fill: true, n: '收盤' }], H: 110, fl: (v) => fmtPrice(v, us) })); }
       if (on('lv')) { if (!kl) set('lv', '<div class="sm">資料不足</div>'); else { const bs = b.slice(-60);
         set('lv', dChart({ labels: bs.map((x) => x.d), lines: [{ v: bs.map((x) => x.c), c: 'var(--text)', n: '收盤' }], hl: kl.lv.map((x) => ({ v: x.v, c: x.col || 'var(--muted)', t: x.label + ' ' + fmtPrice(x.v) })), H: 150, fl: (v) => fmtPrice(v, us) }) +
-          kv(kl.lv.map((x) => [x.label, fmtPrice(x.v), price >= x.v ? 'up' : 'down']).concat([['現價', fmtPrice(price, us)]]))); } }
+          kv(kl.lv.map((x) => [x.label, fmtPrice(x.v), price >= x.v ? 'up' : 'down']).concat([['現價', fmtPrice(price, us)]],
+            (() => { let sr = null; try { sr = srLevels(b, price, ymd(), (v) => (us ? Math.round(v * 100) / 100 : Math.round(Math.round(v / twTick(v, etf)) * twTick(v, etf) * 100) / 100), Object.assign({}, S.pref.sr || {}, { win: 0, keyLv: kl.lv.map((x) => x.v) })); } catch (e) {}
+              return sr ? [['最近壓力', sr.res ? fmtPrice(sr.res.v, us) + '（' + sr.res.names[0] + '）' : '—', 'up'], ['最近支撐', sr.sup ? fmtPrice(sr.sup.v, us) + '（' + sr.sup.names[0] + '）' : '—', 'down']] : []; })()))); } }
       if (b.length < 60) { ['rg', 'ka'].forEach((id) => on(id) && set(id, '<div class="sm">歷史資料不足 60 根</div>')); return; }
       const tickOf = (p) => (us ? 0.01 : twTick(p, etf));
       let d = null; try { d = klineAnalyze(b); } catch (e) {}
@@ -5611,7 +5668,7 @@ function typoForm(box, keys, cur, inh, onSet) {
 }
 // ───────── 各頁版面自訂：卡片顯示／隱藏、順序、寬度、欄數（存在這個瀏覽器） ─────────
 const LAY_SKIP = new Set(['', 'more', 'diag']);
-const LAY_ID_NAMES = { adv: '綜合進場評估', book: '最佳五檔', sig: 'K 線體檢', kst: '關鍵數據與報酬', aib: 'AI 個股體檢', pro: '進階分析（三關價、位階、分價量、月份）', peers: '相似股票',
+const LAY_ID_NAMES = { adv: '綜合進場評估', book: '最佳五檔', sig: 'K 線體檢', kst: '關鍵數據與報酬', aib: 'AI 個股體檢', pro: '進階分析（三關價、支撐壓力、位階、分價量、月份）', peers: '相似股票',
   dvs: '配息統計', dvtax: '配息稅務', dvup: '即將除權息', dvlist: '配息紀錄', dvsplit: '股票分割', news: '新聞', gnews: '相關新聞', dd: '加權指數回撤', season: '月份漲跌', el: 'ETF 清單' };
 const LAY_PAGE_NAMES = { watch: '行情', hold: '持股', trades: '交易', div: '股息', analysis: '分析', compare: '比較', calendar: '行事曆', sim: '模擬交易', tools: '工具', alerts: '提醒',
   market: '市場', cash: '現金與帳戶', member: '會員', settings: '設定', s: '個股', us: '美股市場', etf: 'ETF 市場', index: '指數與匯率', rank: '排行', limits: '漲跌停', report: '盤後報告', news: '新聞', crash: '歷次大跌' };
