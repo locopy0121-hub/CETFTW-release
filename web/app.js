@@ -1235,7 +1235,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"851bcff","at":"2026-12-03 14:13"};
+const WEB_VER = /*WEBVER*/{"v":"v1.1.457","sha":"101a76f","at":"2026-12-03 15:32"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -3282,7 +3282,7 @@ VIEWS.screener = {
 // ───────── 進階搜尋（訊號／進場條件；兩段式：先用行情與基本面縮小範圍，再逐檔計算綜合評估、K 線、三環與進場評估總結） ─────────
 // 條件：[鍵, 名稱, 群組, 選項 [[值, 文字]], 判斷 (r, v) => bool, 第一段可先篩(pre)]；r＝asCalc 結果（含 f 行情列）
 const AS_GRP = [['sig', '訊號與進場條件'], ['tech', '技術面'], ['mkt', '行情與基本面']];
-const AS_LV = (r) => (r.src === 'kl' ? r.kl : r.src === 'rg' ? r.rgLv : r.adv); // src 空白＝預設綜合評估
+const AS_LV = (r) => (r.src === 'kl' ? r.kl : r.src === 'rg' ? r.rgLv : r.adv);
 const AS_F = [
   ['td', '進場評估總結', 'sig', [['MET', '條件符合'], ['WAIT', '等待回測'], ['OK', '條件符合或等待回測'], ['NOT', '條件未符合']], (r, v) => r.td && (v === 'OK' ? r.td !== 'NOT' : r.td === v)],
   ['rr', '現價風報比', 'sig', [['1.5', '≥ 1:1.5'], ['2', '≥ 1:2'], ['3', '≥ 1:3']], (r, v) => r.rr != null && r.rr >= +v],
@@ -3314,14 +3314,13 @@ const AS_F = [
   ['fi', '外資買賣超（台股）', 'mkt', [['0', '買超'], ['1000', '≥ 1,000 張'], ['n0', '賣超']], (r, v) => r.f.fi != null && (v === 'n0' ? r.f.fi < 0 : v === '0' ? r.f.fi > 0 : r.f.fi >= +v), 1],
   ['ii', '三大法人合計（台股）', 'mkt', [['0', '買超'], ['n0', '賣超']], (r, v) => r.f.ii != null && (v === 'n0' ? r.f.ii < 0 : r.f.ii > 0), 1],
 ];
-const AS_SIG = [['', '— 不限 —'], ['b2', '訊號偏多'], ['b1', '略偏多以上'], ['z', '待回測／觀望'], ['w1', '偏弱以下'], ['w2', '訊號轉弱']];
-const AS_SORT = [['', '— 預設（成交金額）—'], ['score', '綜合評估分數'], ['sig', '訊號強度'], ['rr', '現價風報比'], ['rings', '三環'], ['kstr', 'K 線強度'], ['conf', '信心度'], ['chg', '漲跌幅'], ['val', '成交金額']];
-// 預設全部不選（使用者自行挑條件）；v 改版時舊設定重設
-const AS_DEF = { v: 2, mk: 'ALL', range: 'hot', n: 60, src: '', sig: '', sort: '', lev: 1, c: {} };
+const AS_SIG = [['', '不限'], ['b2', '訊號偏多'], ['b1', '略偏多以上'], ['z', '待回測／觀望'], ['w1', '偏弱以下'], ['w2', '訊號轉弱']];
+const AS_SORT = [['score', '綜合評估分數'], ['sig', '訊號強度'], ['rr', '現價風報比'], ['rings', '三環'], ['kstr', 'K 線強度'], ['conf', '信心度'], ['chg', '漲跌幅'], ['val', '成交金額']];
+const AS_DEF = { mk: 'TW', range: 'hot', n: 60, src: 'adv', sig: 'b2', sort: 'score', lev: 1, c: {} };
 const AS_P = [['偏多・台股', { mk: 'TW', sig: 'b2' }], ['條件符合', { mk: 'ALL', sig: '', sort: 'rr', c: { td: 'MET' } }], ['三環 3/3', { mk: 'ALL', src: 'rg', sig: '', sort: 'rings', c: { rings: '3' } }],
   ['ETF 等待回測', { mk: 'ETF', sig: '', c: { td: 'WAIT' } }], ['超賣止跌', { mk: 'ALL', sig: '', c: { rsi: 'lt30', kpat: 'bull' } }], ['美股強勢量增', { mk: 'US', sig: 'b1', sort: 'chg', c: { trend: 'bull', volr: '1.5' } }],
   ['高殖利率偏多', { mk: 'TW', sig: 'b1', c: { y: '5' } }], ['投信買超偏多', { mk: 'TW', sig: 'b1', sort: 'score', c: { ti: '100' } }]];
-function asCfg() { const c = S.pref.asr; if (!c || typeof c !== 'object' || c.v !== AS_DEF.v) return (S.pref.asr = JSON.parse(JSON.stringify(AS_DEF))); if (!c.c) c.c = {}; return c; }
+function asCfg() { const c = S.pref.asr; if (!c || typeof c !== 'object') return (S.pref.asr = JSON.parse(JSON.stringify(AS_DEF))); if (!c.c) c.c = {}; return c; }
 function asSigOk(lv, v) { return !v || lv != null && (v === 'b2' ? lv >= 2 : v === 'b1' ? lv >= 1 : v === 'z' ? lv === 0 : v === 'w1' ? lv <= -1 : lv <= -2); }
 /** 行情列：台股＝選股器全市場（含估值、營收、法人）；ETF＝證交所每日行情（可排除槓桿／反向）；美股＝即時報價 */
 async function asRows(m, lev) {
@@ -3402,13 +3401,12 @@ VIEWS.asearch = {
     const open = S.pref.asOpen || {};
     $('#asP').innerHTML = `<div class="chips" style="flex-wrap:wrap;margin-bottom:10px">${AS_P.map((p, i) => `<span class="chip" data-ap="${i}">${esc(p[0])}</span>`).join('')}${mine.map((p, i) => `<span class="chip" data-am="${i}">★ ${esc(p[0])}</span>`).join('')}</div>
       <div class="card"><h2>搜尋條件<span class="r small muted">${AS_F.filter((f) => cfg.c[f[0]]).length} 項進階條件</span></h2>
-      ${grid(fld('市場', sel('asMk', [['ALL', '— 全部 —'], ['TW', '台股'], ['ETF', 'ETF'], ['US', '美股']], cfg.mk)) + fld('搜尋範圍', sel('asRg', [['hot', '成交金額前段'], ['mine', '自選＋持股'], ['scr', '選股器目前條件（台股）']], cfg.range))
-        + fld('分析檔數', sel('asN', [[30, '30 檔'], [60, '60 檔'], [120, '120 檔']], cfg.n)) + fld('訊號來源', sel('asSrc', [['', '— 預設（綜合評估）—'], ['kl', 'K 線分析'], ['rg', '三環條件']], cfg.src === 'adv' ? '' : cfg.src))
+      ${grid(fld('市場', sel('asMk', [['TW', '台股'], ['ETF', 'ETF'], ['US', '美股'], ['ALL', '全部']], cfg.mk)) + fld('搜尋範圍', sel('asRg', [['hot', '成交金額前段'], ['mine', '自選＋持股'], ['scr', '選股器目前條件（台股）']], cfg.range))
+        + fld('分析檔數', sel('asN', [[30, '30 檔'], [60, '60 檔'], [120, '120 檔']], cfg.n)) + fld('訊號來源', sel('asSrc', [['adv', '綜合評估'], ['kl', 'K 線分析'], ['rg', '三環條件']], cfg.src))
         + fld('訊號狀態', sel('asSig', AS_SIG, cfg.sig)) + fld('排序', sel('asSort', AS_SORT, cfg.sort)))}
       ${cfg.mk === 'ETF' || cfg.mk === 'ALL' ? `<label class="small" style="display:block;margin-top:8px"><input type="checkbox" id="asLev" ${cfg.lev ? '' : 'checked'}> ETF 排除槓桿／反向型</label>` : ''}
-      ${(() => { const on = AS_F.filter((f) => cfg.c[f[0]]); return on.length ? `<div class="chips" style="flex-wrap:wrap;margin-top:10px">${on.map((f) => `<span class="chip on" data-ax="${f[0]}" title="移除這個條件">${esc(f[1])}：${esc((f[3].find((o) => o[0] === cfg.c[f[0]]) || [, ''])[1])} ✕</span>`).join('')}<span class="chip" data-ax="*">全部清除</span></div>` : '<div class="small muted" style="margin-top:10px">進階條件：展開下方群組，從下拉選單挑選要加入的條件（預設都不限）。</div>'; })()}
       ${AS_GRP.map(([g, t]) => `<details data-ag="${g}" ${open[g] || cnt(g) ? 'open' : ''} style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">${t}${cnt(g) ? `<span class="tag" style="margin-left:6px">${cnt(g)}</span>` : ''}</summary><div style="margin-top:8px">
-        ${grid(AS_F.filter((f) => f[2] === g).map((f) => fld(esc(f[1]), sel('asf_' + f[0], [['', '— 不限 —']].concat(f[3]), cfg.c[f[0]] || ''))).join(''))}</div></details>`).join('')}
+        ${grid(AS_F.filter((f) => f[2] === g).map((f) => fld(esc(f[1]), sel('asf_' + f[0], [['', '不限']].concat(f[3]), cfg.c[f[0]] || ''))).join(''))}</div></details>`).join('')}
       <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn primary" id="asGo">${AS.run ? '停止' : '開始搜尋'}</button><button class="btn" id="asSave">儲存條件</button><button class="btn" id="asReset">重設</button>
         ${mine.length ? '<button class="btn" id="asDelM">管理我的條件</button>' : ''}</div>
       <div class="small muted" style="margin-top:6px">先用行情與基本面條件縮小範圍，再逐檔計算綜合評估、K 線、三環與進場評估總結（4 檔同時，結果保留 15 分鐘）。標示「台股」的條件只適用台股，其他市場沒有該資料時不列入。</div></div>`;
@@ -3417,7 +3415,6 @@ VIEWS.asearch = {
     bindSel('asMk', 'mk'); bindSel('asRg', 'range'); bindSel('asN', 'n', 1); bindSel('asSrc', 'src'); bindSel('asSig', 'sig'); bindSel('asSort', 'sort');
     if ($('#asLev')) $('#asLev').onchange = (e) => { cfg.lev = e.target.checked ? 0 : 1; save(); };
     AS_F.forEach((f) => { const e = $('#asf_' + f[0]); if (e) e.onchange = () => { if (e.value) cfg.c[f[0]] = e.value; else delete cfg.c[f[0]]; save(true); }; });
-    $$('[data-ax]').forEach((x) => x.onclick = () => { if (x.dataset.ax === '*') cfg.c = {}; else delete cfg.c[x.dataset.ax]; save(true); });
     $$('[data-ag]').forEach((x) => x.ontoggle = () => { (S.pref.asOpen = S.pref.asOpen || {})[x.dataset.ag] = x.open; savePref(); });
     const apply = (p) => { S.pref.asr = Object.assign(JSON.parse(JSON.stringify(AS_DEF)), JSON.parse(JSON.stringify(p)), { c: JSON.parse(JSON.stringify(p.c || {})) }); savePref(); this.panel(); this.go(); };
     $$('[data-ap]').forEach((x) => x.onclick = () => apply(AS_P[+x.dataset.ap][1]));
@@ -3452,7 +3449,7 @@ VIEWS.asearch = {
     if (AS.run) { $('#dyn').innerHTML = `<div class="card"><div id="asPg" class="small">${esc(AS.prog || '搜尋中…')}</div></div>`; return; }
     const R = AS.res; if (!R) { if (!AS.run) $('#dyn').innerHTML = '<div class="card empty">選好條件後按「開始搜尋」，或點上方常用組合。</div>'; return; }
     const { cfg, out } = R; const k = cfg.sort;
-    const val = (r) => (!k ? r.f.val : k === 'sig' ? AS_LV(r) * 100 + (r.score || 0) : k === 'rings' ? (r.rg || 0) * 10 + (r.rr || 0) : k === 'chg' ? r.f.chg : k === 'val' ? r.f.val : r[k]);
+    const val = (r) => (k === 'sig' ? AS_LV(r) * 100 + (r.score || 0) : k === 'rings' ? (r.rg || 0) * 10 + (r.rr || 0) : k === 'chg' ? r.f.chg : k === 'val' ? r.f.val : r[k]);
     const list = out.slice().sort((a, b) => (val(b) ?? -1e9) - (val(a) ?? -1e9));
     const sigL = (r) => (cfg.src === 'kl' ? r.klL : cfg.src === 'rg' ? (r.rg == null ? '—' : r.rgBrk ? '破停損' : '三環 ' + r.rg + '/3') : r.advL) || '—';
     const tdC = (s) => (s === 'MET' ? advColor(2) : s === 'WAIT' ? '#f2b544' : advColor(-2));
