@@ -1283,7 +1283,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.461","sha":"2892873","at":"2026-12-04 07:55"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"65ae015","at":"2026-12-04 10:26"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2707,7 +2707,7 @@ const SIMB = { cash: 0, year: new Date().getFullYear(), realized: 0, divTw: 0, d
 function simTrades() { return kjson('sim:trades', []).map((t) => ({ t: t.t, s: t.s, d: t.d, n: t.q, p: t.p, x: t.fx || 1, fee: t.fee || 0, tax: t.tax || 0, id: t.id, o: t.o || '', note: t.n || '' })); }
 function simSave(list) { kset('sim:trades', JSON.stringify(list.map((t) => ({ t: t.t, s: t.s, d: t.d, q: t.n, p: t.p, fx: t.x || 1, fee: t.fee || 0, tax: t.tax || 0, id: t.id, o: t.o || '', n: t.note || '' }))), 's'); changed(); }
 // ───────── AI 模擬交易（唯讀：手機 App 執行，經雲端同步鍵 ai:sim 帶來精簡帳本） ─────────
-const AI_RULE = { COMBINED: '綜合評估', RINGS: '三環 3/3', KBAR: 'K 線訊號' };
+const AI_RULE = { COMBINED: '綜合評估', RINGS: '三環 3/3', KBAR: 'K 線訊號', AI: 'AI 分析' };
 const AI_GRP = { TW: '台股', ETF: '台股 ETF', US: '美股' };
 function aiSim() { return kjson('ai:sim', null); }
 function aiPx(ai, s) { const q = S.q[s]; return (q && q.price) || (ai.px && ai.px[s]) || null; }
@@ -2715,13 +2715,17 @@ function aiName(ai, s) { const n = D.name(s); return n && n !== s ? n : (ai.nm &
 function aiGrpOf(b) { return b.g || (b.m === 'US' ? 'US' : b.e ? 'ETF' : 'TW'); }
 function aiEq(ai, b) { return (b.c || 0) + (b.p || []).reduce((a, p) => a + (aiPx(ai, p.s) || p.a) * p.q * (p.sd || 1), 0); }
 // ───────── 網頁 AI 模擬交易（瀏覽器自己跑一份：與手機 App AiSim 同規則；帳本只存在這台瀏覽器，不上傳、不與手機帳本合併） ─────────
-const AIW_DEF = { on: false, bt: 1000000, be: 1000000, bu: 30000, sd: 0, mp: 5, pp: 15, ap: 7, ma: 2, iv: 3, ru: ['COMBINED', 'RINGS', 'KBAR'], tw: true, et: true, us: true, pm: 0, n: 15 };
+const AIW_DEF = { on: false, bt: 1000000, be: 1000000, bu: 30000, sd: 0, mp: 5, pp: 15, ap: 7, ma: 2, iv: 3, ru: ['COMBINED', 'RINGS', 'KBAR'], tw: true, et: true, us: true, pm: 0, n: 15, an: 8 };
+/** AI 分析規則：開倉最低信心（＝App AiSim.AI_CONF_MIN） */
+const AIW_AI_CONF = 60;
+/** AI 體檢訊號 → 等級（＝App EntryAdvisor.aiLevel：信心 < 50 往中性一級） */
+function aiSigLevel(sig, conf) { const l = { 強勢多頭: 2, 多頭回檔: 1, 轉弱防守: -1, 偏空警示: -2 }[sig] || 0; return conf < 50 && l !== 0 ? l - Math.sign(l) : l; }
 const AIW = { busy: '', last: {}, loop: 0 };
 function aiwCfg() {
   const c = { ...AIW_DEF, ...store.get('aiw_cfg', {}) };
   c.ru = (Array.isArray(c.ru) ? c.ru : []).filter((r) => AI_RULE[r]);
   const num = (k, lo, hi) => { const v = +c[k]; c[k] = isFinite(v) ? Math.max(lo, Math.min(hi, v)) : AIW_DEF[k]; };
-  num('bt', 10000, 1e9); num('be', 10000, 1e9); num('bu', 1000, 1e8); num('sd', 0, 2); num('mp', 1, 20); num('pp', 1, 100); num('ap', 0, 100); num('ma', 0, 10); num('iv', 1, 60); num('pm', 0, 2); num('n', 3, 36);
+  num('bt', 10000, 1e9); num('be', 10000, 1e9); num('bu', 1000, 1e8); num('sd', 0, 2); num('mp', 1, 20); num('pp', 1, 100); num('ap', 0, 100); num('ma', 0, 10); num('iv', 1, 60); num('pm', 0, 2); num('n', 3, 36); num('an', 1, 30);
   return c;
 }
 function aiwBooks() { const v = store.get('aiw_books', []); return Array.isArray(v) ? v : []; }
@@ -2775,9 +2779,11 @@ function aiwDecide(rule, s, held, c, today, cooled) {
     if (rule === 'COMBINED') { if (L && s.dec === 'NOT') return { k: 'close', note: '評估轉為條件未符合' }; if (!L && (s.al || 0) >= 1) return { k: 'close', note: '評估轉為偏多' }; }
     if (rule === 'RINGS' && s.rg && s.rg.level === 0) return { k: 'close', note: '三環回到 0/3' };
     if (rule === 'KBAR') { if (L && (s.kl || 0) <= -1) return { k: 'close', note: 'K 線訊號轉弱' }; if (!L && (s.kl || 0) >= 1) return { k: 'close', note: 'K 線訊號轉強' }; }
+    if (rule === 'AI' && s.ai != null) { if (L && s.ai <= -1) return { k: 'close', note: 'AI 轉為' + (s.aiSig || '偏弱') }; if (!L && s.ai >= 1) return { k: 'close', note: 'AI 轉為' + (s.aiSig || '偏多') }; }
     if ((held.ad || 0) >= c.ma || held.ld === today || c.ap <= 0) return null;
     const ok = rule === 'COMBINED' ? L && (((s.rg && s.rg.level) || 0) >= 3 || (s.lmax != null && p <= s.lmax && p < held.a))
       : rule === 'RINGS' ? L && s.rg && s.rg.level >= 3 && p <= (s.rg.zoneLo + s.rg.zoneHi) / 2
+      : rule === 'AI' ? (L ? (s.ai || 0) >= 2 && p < held.a : (s.ai || 0) <= -2 && p > held.a)
       : L ? (s.kl || 0) >= 2 && p < held.a : (s.kl || 0) <= -2 && p > held.a;
     return ok ? { k: 'add', note: '加碼' } : null;
   }
@@ -2792,11 +2798,16 @@ function aiwDecide(rule, s, held, c, today, cooled) {
   } else if (rule === 'KBAR') {
     if (wl && (s.kl || 0) >= 2 && s.ls != null && s.lt != null && s.ls < p && s.lt > p) return { k: 'open', sd: 1, st: s.ls, tg: s.lt, note: '訊號偏多' };
     if (ws && (s.kl || 0) <= -2 && s.ss != null && s.st != null && s.ss > p && s.st < p) return { k: 'open', sd: -1, st: s.ss, tg: s.st, note: '訊號轉弱（做空）' };
+  } else if (rule === 'AI') {
+    // AI 只判斷方向；停損與目標用系統 K 線計畫（AI 不推估價位）
+    if (s.ai == null || (s.aiConf || 0) < AIW_AI_CONF) return null;
+    if (wl && s.ai >= 1 && s.ls != null && s.lt != null && s.ls < p && s.lt > p) return { k: 'open', sd: 1, st: s.ls, tg: s.lt, note: 'AI ' + (s.aiSig || '偏多') };
+    if (ws && s.ai <= -1 && s.ss != null && s.st != null && s.ss > p && s.st < p) return { k: 'open', sd: -1, st: s.ss, tg: s.st, note: 'AI ' + (s.aiSig || '偏空') + '（做空）' };
   }
   return null;
 }
 /** 一檔的訊號快照（綜合進場評估、日 K、三環；與 App AiSim.signal 相同來源） */
-async function aiwSig(sym, needAdv) {
+async function aiwSig(sym, needAdv, ai) {
   const b = await liveBars(sym, '2y'); if (b.length < 60) return null;
   const d = klineAnalyze(b); if (!d) return null;
   const price = (S.q[sym] || {}).price; if (!(price > 0)) return null;
@@ -2805,8 +2816,24 @@ async function aiwSig(sym, needAdv) {
   const lp = (a && a.plan) || d.longPlan; const sp = d.shortPlan;
   const dec = a ? tdSummary(a.level, a.ratio, price, lp ? lp.stop : null, lp ? lp.tp1 : null, lp ? lp.e0 : null, lp ? lp.e1 : null).state : null;
   return { price, dec, ls: lp ? lp.stop : null, lt: lp ? lp.tp1 : null, lmax: lp && lp.e0 != null && lp.e1 != null ? Math.max(lp.e0, lp.e1) : null,
-    ss: sp ? sp.stop : null, st: sp ? sp.tp1 : null, kl: d.entry ? d.entry.level : 0, al: a ? a.level : null, rg };
+    ss: sp ? sp.stop : null, st: sp ? sp.tp1 : null, kl: d.entry ? d.entry.level : 0, al: a ? a.level : null, rg,
+    ai: ai ? aiSigLevel(ai.overall_signal, +ai.confidence_score || 0) : null, aiSig: ai ? ai.overall_signal : null, aiConf: ai ? +ai.confidence_score || 0 : null };
 }
+/** AI 分析規則：取這檔當日 AI 體檢（與個股頁共用快取 aic，同一交易日只問一次）；allow=false 只讀快取。回傳 { r, called } */
+async function aiwAiReport(sym, allow) {
+  const m = await stockMetrics(sym).catch(() => null); if (!m) return { r: null, called: false };
+  const ck = sym + '_' + m.latestTradingDate; const hit = aiCacheGet(ck);
+  if (hit && hit._source === 'ai') return { r: hit, called: false };
+  const chain = aiChain(); if (!allow || !chain.length || !can('AI')) return { r: null, called: false };
+  const sys = await skillPrompt().catch(() => '');
+  for (const p of chain) {
+    try { const o = await aiCall(p, sys, '以下是本地預計算的指標 JSON，請依規範輸出：\n' + JSON.stringify(m)); const rep = parseReport(o.text); if (!rep) throw new Error('bad');
+      const r = { ...rep, _source: 'ai', _model: o.model, _at: Date.now() }; aiCachePut(ck, r); return { r, called: true }; } catch (e) {}
+  }
+  return { r: null, called: true };
+}
+/** AI 新分析每日用量（分組|日期 → 次數，只留當天） */
+function aiwAq(key, inc) { const day = key.split('|')[1]; const o = store.get('aiw_aq', {}); Object.keys(o).forEach((k) => { if (k.split('|')[1] !== day) delete o[k]; }); if (inc) { o[key] = (o[key] || 0) + 1; store.set('aiw_aq', o); } return o[key] || 0; }
 /** 選股：模擬持倉優先，再加自動選股（與星團相同來源）／自選清單，最多 topN 檔 */
 async function aiwPool(g, c, bs) {
   const fits = (s) => g === 'US' ? isUs(s) : !isUs(s) && (g === 'ETF') === /^00/.test(s);
@@ -2844,10 +2871,14 @@ async function aiwTick(force) {
       const day = aiwDay(g); const syms = await aiwPool(g, c, bs);
       await refreshQuotes(syms).catch(() => {});
       const needAdv = c.ru.includes('COMBINED');
+      const needAi = c.ru.includes('AI') && aiChain().length > 0 && can('AI');
+      const aiHeld = new Set(bs.filter((b) => aiGrpOf(b) === g && b.r === 'AI').flatMap((b) => b.p.map((p) => p.s))); const aqKey = g + '|' + day;
       for (const s of syms) {
         const q = S.q[s]; if (!q || !(q.price > 0)) continue;
         if (q.time && Date.now() - q.time > 30 * 60000) continue; // 報價不是近 30 分鐘（休市或停牌）就略過
-        const sig = await aiwSig(s, needAdv).catch(() => null); if (!sig) continue;
+        // AI 分析：同一檔當日只問一次；新分析每組每日上限 an 檔，已持倉的一律更新
+        let ai = null; if (needAi) { const o = await aiwAiReport(s, aiHeld.has(s) || aiwAq(aqKey) < c.an).catch(() => ({ r: null, called: false })); if (o.called) aiwAq(aqKey, true); ai = o.r; }
+        const sig = await aiwSig(s, needAdv, ai).catch(() => null); if (!sig) continue;
         const now = Date.now();
         bs = bs.map((b) => {
           if (aiGrpOf(b) !== g || !c.ru.includes(b.r)) return b;
@@ -2913,7 +2944,8 @@ function aiwPanel() {
       <div class="field"><label>方向</label><select id="aw_sd">${['只做多', '只做空', '雙向'].map((t, i) => `<option value="${i}" ${c.sd === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="field"><label>選股來源</label><select id="aw_pm">${['自動選股', '自選清單', '自動＋自選'].map((t, i) => `<option value="${i}" ${c.pm === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       ${n('n', '每組掃描檔數', c.n, 1)}${n('bt', '台股本金', c.bt, 10000, '元')}${n('be', '台股 ETF 本金', c.be, 10000, '元')}${n('bu', '美股本金', c.bu, 1000, '美元')}
-      ${n('mp', '最多持倉檔數', c.mp, 1)}${n('pp', '每檔首次投入', c.pp, 1, '% 本金')}${n('ap', '每次加碼', c.ap, 1, '% 本金')}${n('ma', '最多加碼次數', c.ma, 1)}${n('iv', '執行間隔', c.iv, 1, '分鐘')}</div>
+      ${n('mp', '最多持倉檔數', c.mp, 1)}${n('pp', '每檔首次投入', c.pp, 1, '% 本金')}${n('ap', '每次加碼', c.ap, 1, '% 本金')}${n('ma', '最多加碼次數', c.ma, 1)}${n('iv', '執行間隔', c.iv, 1, '分鐘')}${n('an', 'AI 每組每日新分析', c.an, 1, '檔')}</div>
+    ${c.ru.includes('AI') ? `<div class="small muted" style="margin-top:4px">AI 分析：今日已用 ${Object.keys(AI_GRP).filter((g) => aiwGrpOn(c, g)).map((g) => AI_GRP[g] + ' ' + aiwAq(g + '|' + aiwDay(g)) + '/' + c.an).join('、')}；同一檔當天只分析一次（與個股頁 AI 體檢共用），已持倉的每天仍會更新；AI 只判斷方向，停損目標用系統 K 線計畫。${aiChain().length ? '' : '<b class="down">尚未設定 AI 金鑰，AI 分析帳本不會開倉。</b>'}</div>` : ''}
     <div class="small muted" style="margin-top:4px">本金變更在「重設帳本」後才套用到新帳本；規則說明：${Object.keys(AI_RULE).map((r) => esc(AI_RULE[r])).join('、')}，與手機 App 相同。</div>
     <div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn primary" id="aiwSave">儲存設定</button><button class="btn" id="aiwRun">立即執行一次</button><button class="btn danger" id="aiwReset">重設網頁帳本</button></div></details></div>`;
 }
@@ -2949,7 +2981,7 @@ function aiSimBind() {
   $$('[data-ar]').forEach((x) => x.onclick = () => { S.pref.aiRule = x.dataset.ar; savePref(); VIEWS.sim.fill(); });
   if (!$('#aiwBox')) return;
   aiwStatus();
-  const read = () => { const c = aiwCfg(); ['bt', 'be', 'bu', 'mp', 'pp', 'ap', 'ma', 'iv', 'n', 'sd', 'pm'].forEach((k) => { const el = $('#aw_' + k); if (el && el.value !== '') c[k] = +el.value; });
+  const read = () => { const c = aiwCfg(); ['bt', 'be', 'bu', 'mp', 'pp', 'ap', 'ma', 'iv', 'n', 'sd', 'pm', 'an'].forEach((k) => { const el = $('#aw_' + k); if (el && el.value !== '') c[k] = +el.value; });
     $$('[data-awg]').forEach((x) => { c[x.dataset.awg] = x.checked; }); c.ru = $$('[data-awr]').filter((x) => x.checked).map((x) => x.dataset.awr); return c; };
   $('#aiwOn').onchange = (e) => { const c = aiwCfg(); c.on = e.target.checked; store.set('aiw_cfg', c); if (c.on) aiwStart(); toast(c.on ? '網頁帳本已開啟自動執行（盤中、分頁開著時）' : '網頁帳本已暫停'); VIEWS.sim.fill(); };
   $('#aiwSave').onclick = () => { const c = read(); c.on = aiwCfg().on; store.set('aiw_cfg', c); toast('已儲存網頁帳本設定'); VIEWS.sim.fill(); };
