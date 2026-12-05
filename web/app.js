@@ -1283,7 +1283,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.463","sha":"65ae015","at":"2026-12-04 11:29"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"a69289d","at":"2026-12-05 11:37"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -1908,6 +1908,7 @@ function watchSyms(group) {
   return qs.map((q) => q.s);
 }
 function wallTile(sym, removable) {
+  if (WALL_STY[S.pref.wallSty]) return wallTileX(sym, removable, S.pref.wallSty);
   const wh = new Set(S.pref.wallHide || []);
   const q = S.q[sym] || {}; const us = isUs(sym); const ch = q.price && q.prev ? q.price - q.prev : 0; const pc = q.prev ? ch / q.prev * 100 : 0;
   const h = holdings().find((x) => x.symbol === sym); const fx = us ? usdTwd() : 1;
@@ -1922,6 +1923,78 @@ function wallTile(sym, removable) {
       ${wh.has('vol') ? '' : `<div class="ex">量 ${q.volLots != null ? fmtInt(q.volLots) + ' 張' : fmtVol(q.vol)}</div><div class="ex r">${q.high ? '高 ' + fmtPrice(q.high) + ' 低 ' + fmtPrice(q.low) : ''}</div>`}${wh.has('hold') ? '' : hold}</div>
     ${removable ? `<button class="btn sm x" data-rm="${sym}" title="移除">✕</button>` : ''}</div>`;
 }
+// ───────── 行情牆樣式 A／B／C／E（與 App WallStyle.preset(4..7) 對應；量比＝volRatio，滿格 2 倍；評估標籤＝綜合進場評估） ─────────
+const WALL_STY = { a: 'A 經典大字', b: 'B 資訊條', c: 'C 量能熱度', e: 'E 列表' };
+/** 每檔加值資料快取：{ at, lv, lb, r }（10 分鐘） */
+const WX = {}; let wxTimer = 0; let wxBusy = false;
+function wallTileX(sym, removable, sty) {
+  wallEnrichSoon();
+  const q = S.q[sym] || {}; const us = isUs(sym); const ch = q.price && q.prev ? q.price - q.prev : 0; const pc = q.prev ? ch / q.prev * 100 : 0;
+  const c = cls(ch); const x = WX[sym] || {};
+  const vol = q.volLots != null ? fmtInt(q.volLots) + ' 張' : q.vol ? fmtVol(q.vol) : '—';
+  const lim = q.lu ? ' <span class="tag up" style="font-size:11px">漲停</span>' : q.ld ? ' <span class="tag down" style="font-size:11px">跌停</span>' : '';
+  const px = `<span class="num ${c}">${fmtPrice(q.price, us)}</span>`;
+  const chTxt = q.price ? `${arrow(ch)} ${fmt(Math.abs(ch), 2)}` : ''; const pcTxt = q.price ? fmtPct(pc) : '';
+  const adv = `<span class="wxa" data-wx="${sym}" data-wk="adv"${wxAdvStyle(x)}>${x.lb ? esc(x.lb) : ''}</span>`;
+  const vb = `<span class="wxv"><i data-wx="${sym}" data-wk="vb" style="width:${wxPct(x)}%"></i></span>`;
+  const vr = `<span class="wxr" data-wx="${sym}" data-wk="vr">${x.r != null ? '量比 ' + x.r.toFixed(2) + '×' : ''}</span>`;
+  const hd = `<div class="wxh"><span class="nm">${esc(D.name(sym))}</span><span class="cd">${sym}</span>`;
+  const rm = removable ? `<button class="btn sm x" data-rm="${sym}" title="移除">✕</button>` : '';
+  const bd = `${ch > 0 ? 'upb' : ch < 0 ? 'downb' : ''} ${q.lu ? 'lu' : q.ld ? 'ld' : ''}`;
+  if (sty === 'a') return `<div class="wt wx wx-a ${bd}" data-go="#/s/${sym}">${hd}</div>
+    <div class="wxm"><div class="wxp">${px}${lim}</div><div class="wxc num ${c}"><span>${chTxt}</span><span>${pcTxt}</span></div></div>
+    <div class="wxf"><span class="ex">量 <b class="num">${vol}</b></span>${adv}</div>${rm}</div>`;
+  if (sty === 'b') return `<div class="wt wx wx-b ${bd}" data-go="#/s/${sym}">${hd}</div>
+    <div class="wxm wxrow"><div class="wxp">${px}${lim}</div><div class="wxc2 num ${c}"><span>${chTxt}</span><span>${pcTxt}</span></div></div>
+    <div class="wxvol"><div class="wxl"><span class="ex">成交量</span><span class="ex"><b class="num">${vol}</b></span></div>${vb}<div class="wxl">${vr}</div></div>
+    <div class="wxs" data-wx="${sym}" data-wk="strip"${wxStripStyle(x)}><span class="ex">進場評估</span>${adv}</div>${rm}</div>`;
+  if (sty === 'c') return `<div class="wt wx wx-c ${bd}" data-go="#/s/${sym}"><div class="wxw" data-wx="${sym}" data-wk="vf" style="height:${wxPct(x)}%"></div>
+    <div class="wxtop"><div><div class="nm">${esc(D.name(sym))}</div><div class="cd">${sym}</div></div>${adv}</div>
+    <div class="wxp wxctr">${px}${lim}</div><div class="wxc wxctr num ${c}"><span>${chTxt}　${pcTxt}</span></div>
+    <div class="wxf"><span class="ex" data-wx="${sym}" data-wk="heat">${wxHeat(x)}</span><span class="ex"><b class="num">${vol}</b></span></div>${rm}</div>`;
+  return `<div class="wt wx wx-e ${bd}" data-go="#/s/${sym}">
+    <div class="wxe1"><div class="nm">${esc(D.name(sym))}</div><div class="cd">${sym}</div></div>
+    <div class="wxe2"><div class="wxp">${px}${lim}</div><div class="num ${c} ex2">${chTxt} ${pcTxt}</div></div>
+    <div class="wxe3"><span class="ex"><b class="num">${vol}</b></span>${vb}${adv}</div>${rm}</div>`;
+}
+function wxPct(x) { return x.r != null ? Math.max(2, Math.min(100, x.r / 2 * 100)) : 0; }
+function wxHeat(x) { return x.r == null ? '量能 —' : '量能 ' + (x.r >= 1.2 ? '強' : x.r >= 0.6 ? '中' : '弱'); }
+function wxAdvStyle(x) { if (x.lv == null) return ' style="display:none"'; const col = advColor(x.lv); return ` style="color:${col};background:color-mix(in srgb, ${col} 18%, transparent)"`; }
+function wxStripStyle(x) { if (x.lv == null) return ''; return ` style="background:color-mix(in srgb, ${advColor(x.lv)} 16%, transparent)"`; }
+/** 畫面上的樣式格子：背景補量比與評估標籤（3 檔並行，10 分鐘快取），只改格子內的小元素，不重畫整面牆 */
+function wallEnrichSoon() { clearTimeout(wxTimer); wxTimer = setTimeout(wallEnrich, 300); }
+async function wallEnrich() {
+  if (wxBusy) return wallEnrichSoon(); wxBusy = true;
+  try {
+    const syms = Array.from(new Set($$('[data-wx][data-wk="adv"]').map((e) => e.dataset.wx)));
+    const todo = syms.filter((s) => !WX[s] || Date.now() - WX[s].at > 600000);
+    const one = async (sym) => {
+      const x = { at: Date.now(), lv: null, lb: '', r: null };
+      try {
+        const b = await liveBars(sym, '2y');
+        if (b.length > 6) { const last = b[b.length - 1]; const today = last.d === ymd() ? last.v : null;
+          const hist = (today != null ? b.slice(0, -1) : b).slice(-5).map((v) => v.v).filter((v) => v > 0); const avg5 = hist.length ? hist.reduce((t, v) => t + v, 0) / hist.length : 0;
+          x.r = avg5 > 0 ? volRatio(today, avg5, isUs(sym), volMinutesNow(isUs(sym))) : null; }
+      } catch (e) {}
+      if (can('KLINE')) try { const a = await entryAdviceCached(sym, 900000); if (a) { x.lv = a.level; x.lb = a.label; } } catch (e) {}
+      WX[sym] = x; wxPaint(sym);
+    };
+    for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(one));
+    syms.filter((s) => !todo.includes(s)).forEach(wxPaint);
+  } finally { wxBusy = false; }
+}
+function wxPaint(sym) {
+  const x = WX[sym]; if (!x) return;
+  $$(`[data-wx="${sym}"]`).forEach((e) => {
+    const k = e.dataset.wk;
+    if (k === 'adv') { e.textContent = x.lb || ''; e.setAttribute('style', wxAdvStyle(x).replace(/^ style="|"$/g, '')); }
+    else if (k === 'vb') e.style.width = wxPct(x) + '%';
+    else if (k === 'vf') e.style.height = wxPct(x) + '%';
+    else if (k === 'vr') e.textContent = x.r != null ? '量比 ' + x.r.toFixed(2) + '×' : '';
+    else if (k === 'heat') e.textContent = wxHeat(x);
+    else if (k === 'strip') e.setAttribute('style', wxStripStyle(x).replace(/^ style="|"$/g, ''));
+  });
+}
 VIEWS.watch = {
   title: '自選行情',
   render() {
@@ -1931,6 +2004,7 @@ VIEWS.watch = {
       '<div id="tk"></div>' +
       `<div class="row wrap" style="margin-bottom:12px"><div class="chips" style="flex:1">${groups.map(([k, n]) => `<button class="chip ${S.pref.group === k ? 'on' : ''}" data-g="${k}">${esc(n)}</button>`).join('')}</div>
       <select id="wsort" style="width:auto" title="排序">${[['', '自訂順序（可拖曳）'], ['pct', '漲幅大到小'], ['-pct', '跌幅大到小'], ['vol', '成交量'], ['code', '代號']].map(([k, n]) => `<option value="${k}" ${(S.pref.wsort || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      ${S.pref.layout === 'wall' ? `<select id="wsty" style="width:auto" title="行情牆樣式">${[['', '原樣式']].concat(Object.entries(WALL_STY)).map(([k, n]) => `<option value="${k}" ${(S.pref.wallSty || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>` : ''}
       <button class="btn sm" id="gmb">群組</button>
       <div class="seg"><button data-l="wall" class="${S.pref.layout === 'wall' ? 'on' : ''}">行情牆</button><button data-l="list" class="${S.pref.layout === 'list' ? 'on' : ''}">清單</button><button data-l="heat" class="${S.pref.layout === 'heat' ? 'on' : ''}">熱度圖</button></div></div><div id="dyn"></div>`;
   },
@@ -1940,6 +2014,7 @@ VIEWS.watch = {
     bindSearch($('#add'), (sym, name) => addWatch(sym, name));
     $('#gmb').onclick = () => groupManager();
     $('#wsort').onchange = (e) => { S.pref.wsort = e.target.value; savePref(); this.fill(); };
+    if ($('#wsty')) $('#wsty').onchange = (e) => { S.pref.wallSty = e.target.value; savePref(); this.fill(); };
   },
   fill() {
     $('#tk').innerHTML = tickerHtml();
@@ -6929,6 +7004,8 @@ VIEWS.settings = {
           <button class="btn sm" data-ovw="${c.k}">${c.w === 2 ? '整列' : '半寬'}</button><button class="btn sm" data-ovm="${i}:-1" ${i ? '' : 'disabled'}>↑</button><button class="btn sm" data-ovm="${i}:1" ${i < ov.length - 1 ? '' : 'disabled'}>↓</button></div>`).join('')}</div></div>
       <div class="card"><h2>持股表格欄位</h2><div class="grid g2">${HOLD_COLS.filter(([k]) => k !== 'name').map(([k, n]) => chk(`data-hc="${k}"`, !hh.has(k), n)).join('')}</div></div>
       <div class="card"><h2>行情牆</h2>
+        <div class="field"><label>樣式</label><div class="seg" style="flex-wrap:wrap">${opt('wallSty', '', '原樣式', '')}${Object.entries(WALL_STY).map(([k, n]) => opt('wallSty', k, n)).join('')}</div></div>
+        <div class="small muted" style="margin:-4px 0 8px">A／B／C／E 與 App 同名樣式對應：加上成交量、量比（今日預估量 ÷ 近 5 日均量，滿格 2 倍）與綜合進場評估標籤；選了樣式後下方「格子顯示項目」只對原樣式有效。</div>
         <div class="field"><label>每格寬度</label><div class="seg">${opt('wallW', '180', '小')}${opt('wallW', '220', '中', '220')}${opt('wallW', '280', '大')}</div></div>
         <div class="field"><label>格子顯示項目</label><div class="grid g2">${WALL_ITEMS.map(([k, n]) => chk(`data-wc="${k}"`, !wh.has(k), n)).join('')}</div></div></div>
       <div class="card"><h2>各頁版面</h2><div class="small muted" style="margin-bottom:8px">每一頁標題旁的「⚙ 版面」可以調整該頁卡片的顯示、順序、寬度與欄數（個股、分析、工具的各分頁分開設定）。</div>
