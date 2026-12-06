@@ -10,8 +10,9 @@
 <script>
   (function () {
     var q = '?v=' + Math.floor(Date.now() / 60000);
+    // 樣式表維持同步載入（避免未套樣式閃爍）；程式為 module，以元素插入（不阻擋解析）
     document.write('<link rel="stylesheet" href="/web/style.css' + q + '">');
-    document.write('<script type="module" src="/web/admin.js' + q + '"><\/script>');
+    var s = document.createElement('script'); s.type = 'module'; s.src = '/web/admin.js' + q; document.head.appendChild(s);
   })();
 </script>
 <style>

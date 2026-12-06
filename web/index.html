@@ -9,12 +9,13 @@
 <link rel="icon" href="/web/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/web/app-icon.png">
 <link rel="manifest" href="/web/manifest.webmanifest">
 <script>
-  // 測試模式（?dev）：靜態檔改取最新原始碼
+  // 載入程式：正式版網址帶版本標籤（發佈站填入 __WEBV__，同版可長期快取）；?dev 取最新原始碼；未填入時每 5 分鐘換網址
   (function () {
-    // 每 5 分鐘換一次網址，避免瀏覽器沿用舊版程式
-    var q = /[?&]dev\b/.test(location.search) ? '?dev' : '?v=' + Math.floor(Date.now() / 300000);
+    var V = '__WEBV__', dev = /[?&]dev\b/.test(location.search);
+    var q = dev ? '?dev' : (V.indexOf('__') === 0 ? '?v=' + Math.floor(Date.now() / 300000) : '?v=' + V);
+    // 樣式表維持同步載入（避免未套樣式閃爍）；程式為 module，以元素插入（不阻擋解析）
     document.write('<link rel="stylesheet" href="/web/style.css' + q + '">');
-    document.write('<script type="module" src="/web/app.js' + q + '"><\/script>');
+    var s = document.createElement('script'); s.type = 'module'; s.src = '/web/app.js' + q; document.head.appendChild(s);
   })();
 </script>
 </head>
