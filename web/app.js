@@ -829,17 +829,22 @@ function extMini(q) {
   const e = q && q.ext; if (!e || !e.price) return '';
   return `<div class="small num" style="white-space:nowrap"><span style="color:#E8B04B;font-weight:700"><i class="bdot" style="${bph()}"></i>${e.label}</span> ${fmt(e.price, 2)} <span class="${cls(e.pct || 0)}">${fmtPct(e.pct || 0)}</span></div>`;
 }
-// ───────── 美股時段（美東 04:00 盤前、09:30 開盤、16:00 收盤、20:00 盤後結束；休市 US_HOLIDAY、提早收盤 US_HALF） ─────────
+// ───────── 美股時段（美東 21:00 夜盤（2026-12-06 起）、04:00 盤前、09:30 開盤、16:00 收盤、20:00 盤後結束；休市 US_HOLIDAY、提早收盤 US_HALF） ─────────
 const US_HALF = { 2026: ['11/27', '12/24'], 2027: ['11/26'] };
 function nyNow(ms = Date.now()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return { y: +p.year, md: p.month + '/' + p.day, wd: p.weekday, m: +p.hour * 60 + +p.minute };
 }
+/** 美東日期是否為交易日（平日且非全日休市） */
+function usTradeDay(n) { return n.wd !== 'Sat' && n.wd !== 'Sun' && !(US_HOLIDAY[n.y] || []).some(([d]) => d === n.md); }
+// 2026-12-06（美東週日 21:00）起 23/5：夜盤 OVN 21:00–04:00（成交日＝隔天，隔天是交易日才有），20:00–21:00 暫停；= App UsSession
 function usPhase(ms = Date.now()) {
   const n = nyNow(ms); const hol = (US_HOLIDAY[n.y] || []).find(([d]) => d === n.md); const half = (US_HALF[n.y] || []).includes(n.md);
   const close = half ? 780 : 960, postEnd = half ? 1020 : 1200;
-  const k = n.wd === 'Sat' || n.wd === 'Sun' || hol ? 'OFF' : n.m >= 240 && n.m < 570 ? 'PRE' : n.m >= 570 && n.m < close ? 'REG' : n.m >= close && n.m < postEnd ? 'POST' : 'NIGHT';
-  return { k, half, hol: hol ? hol[1] : '', m: n.m, close, postEnd, label: { PRE: '盤前交易中', REG: '盤中', POST: '盤後交易中', NIGHT: '已收盤', OFF: hol ? '休市（' + hol[1] + '）' : '週末休市' }[k] };
+  const ovnTonight = usTradeDay(nyNow(ms + 86400000));
+  const k = (n.m >= 1260 && ovnTonight) || (n.m < 240 && usTradeDay(n)) ? 'OVN'
+    : n.wd === 'Sat' || n.wd === 'Sun' || hol ? 'OFF' : n.m >= 240 && n.m < 570 ? 'PRE' : n.m >= 570 && n.m < close ? 'REG' : n.m >= close && n.m < postEnd ? 'POST' : 'NIGHT';
+  return { k, half, hol: hol ? hol[1] : '', m: n.m, close, postEnd, ovnTonight, label: { OVN: '夜盤交易中', PRE: '盤前交易中', REG: '盤中', POST: '盤後交易中', NIGHT: '已收盤', OFF: hol ? '休市（' + hol[1] + '）' : '週末休市' }[k] };
 }
 /** 美東分鐘數 → 台灣時間（依目前夏令／冬令時差） */
 function usTw(nyMin) {
@@ -849,12 +854,13 @@ function usTw(nyMin) {
 function durTxt(min) { return min >= 60 ? Math.floor(min / 60) + ' 小時' + (min % 60 ? ' ' + (min % 60) + ' 分' : '') : min + ' 分鐘'; }
 /** 美股時段標籤＋倒數（個股頁、美股市場頁） */
 function usSessLine() {
-  const p = usPhase(); const pre = p.k === 'PRE' || p.k === 'POST';
+  const p = usPhase(); const pre = p.k === 'PRE' || p.k === 'POST' || p.k === 'OVN';
   const nxt = p.k === 'PRE' ? '距開盤 ' + durTxt(570 - p.m) + '（台灣 ' + usTw(570) + '）' : p.k === 'REG' ? '距收盤 ' + durTxt(p.close - p.m) + '（台灣 ' + usTw(p.close) + '）'
-    : p.k === 'POST' ? '盤後交易至台灣 ' + usTw(p.postEnd) : p.k === 'NIGHT' ? '下一段盤前：台灣 ' + usTw(240) : '';
+    : p.k === 'POST' ? '盤後交易至台灣 ' + usTw(p.postEnd) : p.k === 'OVN' ? '夜盤交易至台灣 ' + usTw(240) + '，接盤前'
+    : (p.k === 'NIGHT' || p.k === 'OFF') && p.ovnTonight && p.m >= 720 ? '夜盤：台灣 ' + usTw(1260) + ' 開始' : p.k === 'NIGHT' ? '下一段盤前：台灣 ' + usTw(240) : '';
   return `<span class="tag${pre ? ' breath' : ''}" style="${pre ? bph() + ';' : ''}background:${p.k === 'REG' ? 'var(--primary)' : pre ? '#E8B04B' : 'var(--grid)'};color:${p.k === 'REG' ? '#fff' : '#222'}">${pre ? '<i class="bdot" style="' + bph() + '"></i>' : ''}美股${p.label}</span>${nxt ? ' <span class="small muted">' + nxt + '</span>' : ''}${p.half ? ' <span class="small muted">今日提早收盤</span>' : ''}`;
 }
-function usSchedTxt() { const p = usPhase(); return '台灣時間：盤前 ' + usTw(240) + '・開盤 ' + usTw(570) + '・收盤 ' + usTw(p.close) + '・盤後至 ' + usTw(p.postEnd) + (p.half ? '（今日提早收盤）' : ''); }
+function usSchedTxt() { const p = usPhase(); return '台灣時間：夜盤 ' + usTw(1260) + '–' + usTw(240) + '・盤前 ' + usTw(240) + '・開盤 ' + usTw(570) + '・收盤 ' + usTw(p.close) + '・盤後至 ' + usTw(p.postEnd) + (p.half ? '（今日提早收盤）' : ''); }
 async function sparkTw(sym) {
   const r = await fetchYahoo(ysym(sym), '1d', '5m', 120); if (!r) return;
   const closes = ((r.indicators && r.indicators.quote && r.indicators.quote[0].close) || []).filter((v) => v != null);
@@ -1283,7 +1289,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.471","sha":"e62e26c","at":"2026-12-07 00:53"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"5388ea8","at":"2026-12-07 00:55"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
