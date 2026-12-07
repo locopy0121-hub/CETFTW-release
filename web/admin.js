@@ -68,7 +68,7 @@ async function logout(msg) {
 
 // ───────── 主畫面 ─────────
 /** 網頁版本（發布時由 .github/public/sync.sh 填入） */
-const WEB_VER = /*WEBVER*/{"v":"","sha":"b833f0d","at":"2026-12-08 01:27"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"573944c","at":"2026-12-08 07:44"};
 const verText = () => (WEB_VER ? (WEB_VER.v ? (/^v/i.test(WEB_VER.v) ? WEB_VER.v : 'v' + WEB_VER.v) + ' · ' : '') + WEB_VER.sha + (WEB_VER.at ? ' · ' + WEB_VER.at : '') : '開發版');
 const TABS = [['home', '總覽'], ['req', '申請'], ['trade', '交易'], ['msg', '訊息'], ['mem', '會員'], ['pol', '政策'], ['tier', '會員等級'], ['rel', '發布'], ['line', 'LINE'], ['forum', '討論區'], ['job', '工作紀錄']];
 /** 功能位元（與 App License.Feature 順序相同，不可調整） */
@@ -469,7 +469,7 @@ const lineSetup = {
   bind() {},
 };
 
-const RC_NAMES = ['經典盤後', '六格數據磚', '漲跌分布圖', '類股強弱', '三大法人', '看漲／看跌名單', '報紙頭條', '多空溫度計', 'ETF 專刊', '收盤＋明日行事曆'];
+const RC_NAMES = ['經典盤後', '六格數據磚', '漲跌分布圖', '類股強弱', '三大法人', '看漲／看跌名單', '報紙頭條', '多空溫度計', 'ETF 專刊', '收盤＋明日行事曆', '外資買賣超前十', '投信買賣超前十'];
 // ── ② 群發：每日盤後報表定時群發、群發訊息（文字／按鈕卡片、排程）、排程中、傳送紀錄 ──
 const lineBroadcast = {
   html(L) {
@@ -486,6 +486,7 @@ const lineBroadcast = {
         ${(rb.cm ?? 1) > 0 ? `${sw('data-rcr', rb.cr, '每日輪替 10 款', '關閉時固定使用下方樣式')}
           <div class="field" style="margin-top:6px"><label>樣式</label><select data-rcs>${RC_NAMES.map((n, k) => `<option value="${k}" ${(rb.cs || 0) === k ? 'selected' : ''}>${String(k + 1).padStart(2, '0')} ${n}</option>`).join('')}</select></div>
           <div class="small muted">預覽與分享請在管理員版 App：設置 › 會員管理與發布 › LINE › 群發。</div>` : ''}
+        <div class="field" style="margin-top:6px"><label>法人買賣超前十大（另附圖卡）</label><select data-rci>${['不發', '外資', '投信', '外資＋投信'].map((n, k) => `<option value="${k}" ${(rb.ci ?? 3) === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         ${rb.result ? `<div class="small text2" style="margin-top:6px">${esc(rb.result)}</div>` : ''}
         <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn" id="rbp">預覽內容</button><button class="btn" id="rbme">傳給自己</button><button class="btn primary" id="rbnow">立即群發今日</button></div></div>
       <div class="card"><h2>群發訊息</h2><div class="small muted">傳給所有加入官方帳號的好友；每位好友計 1 則額度。</div>
@@ -530,6 +531,7 @@ const lineBroadcast = {
     $$('[data-rcm]', v).forEach((b) => b.onclick = () => lineJob('rbCard', { mode: Number(b.dataset.rcm) }));
     const rcr = $('[data-rcr]', v); if (rcr) rcr.onchange = (e) => lineJob('rbCard', { rotate: e.target.checked });
     const rcs = $('[data-rcs]', v); if (rcs) rcs.onchange = (e) => lineJob('rbCard', { style: Number(e.target.value) });
+    const rci = $('[data-rci]', v); if (rci) rci.onchange = (e) => lineJob('rbCard', { inst: Number(e.target.value) });
     $('#rbp').onclick = () => lineJob('rbPreview', {}, { show: true });
     $('#rbme').onclick = () => lineJob('rbMe');
     $('#rbnow').onclick = async () => { const c = await dialog('立即群發今日報表', '<div class="text2">產生今日盤後報表並群發給所有好友（每位好友計 1 則額度）。</div>', [['', '取消'], ['ok', '群發', 'primary']]); if (c.v === 'ok') lineJob('rbNow'); };
