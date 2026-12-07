@@ -1289,7 +1289,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"5388ea8","at":"2026-12-07 00:55"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"02bb9d9","at":"2026-12-07 12:47"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -8076,9 +8076,10 @@ const STAR_ANIM = { motion: 'GRAVITY', eject: 'BURST', whaleBeam: true, magnet: 
   radSpd: 1, radTrail: 1, radRings: 4, hivSize: 12, hivHeat: 1, hivPulse: 1,
   // 第三批樣式細項＋代號標籤（醒目外框、字級）
   metSpd: 1, metAmt: 1, metTail: 1, comSpd: 1, comTail: 1, nebGlow: 1, nebSpd: 1, novSpd: 1, novSize: 1, trlSpd: 1, trlLen: 1, mrgSpd: 1, mrgPull: 1,
-  cstLine: 1, cstTwk: 1, ripSpd: 1, ripAmp: 1, mtxSpd: 1, mtxAmt: 1, fldLines: 5, fldSpd: 1, lblBox: true, lblSize: 12 };
+  cstLine: 1, cstTwk: 1, ripSpd: 1, ripAmp: 1, mtxSpd: 1, mtxAmt: 1, fldLines: 5, fldSpd: 1, lblBox: true, lblSize: 12,
+  lstTail: 'BROOM', lstLen: 1, lstSpd: 1, lstSway: 1, lstDust: 4, lstPulse: true, lstFlow: true, lstByScore: true, lstSlide: true, lstFly: true };
 const STAR_STYLES = [['GALAXY', '螺旋星系'], ['NEURAL', '神經網路'], ['CLASSIC', '經典星團'], ['DUST', '光塵星團'], ['ORBIT', '行星軌道'], ['AURORA', '極光帷幕'], ['HOLE', '黑洞吸積'], ['RADAR', '雷達掃描'], ['HIVE', '蜂巢熱力'],
-  ['METEOR', '流星雨'], ['COMET', '彗星'], ['NEBULA', '星雲'], ['NOVA', '超新星'], ['TRAIL', '星軌'], ['MERGE', '星系碰撞'], ['CONST', '星座連線'], ['RIPPLE', '水波漣漪'], ['MATRIX', '資料瀑布'], ['FIELD', '磁力線']];
+  ['METEOR', '流星雨'], ['COMET', '彗星'], ['NEBULA', '星雲'], ['NOVA', '超新星'], ['TRAIL', '星軌'], ['MERGE', '星系碰撞'], ['CONST', '星座連線'], ['RIPPLE', '水波漣漪'], ['MATRIX', '資料瀑布'], ['FIELD', '磁力線'], ['LIST', '彗星清單']];
 /** 第三批樣式（背景與節點特效在 starFx 的 nst 分支） */
 const STAR_STY3 = new Set(['METEOR', 'COMET', 'NEBULA', 'NOVA', 'TRAIL', 'MERGE', 'CONST', 'RIPPLE', 'MATRIX', 'FIELD']);
 function starRuleDef(m) {
@@ -8349,6 +8350,51 @@ function starFx(cv, src) {
   try { E.io = new IntersectionObserver((es) => { E.vis = es.some((x) => x.isIntersecting); }); E.io.observe(cv); } catch (e) {}
   const fx = (o) => { if (F.length >= 150) F.shift(); F.push(o); };
   const stop = () => { cancelAnimationFrame(E.raf); E.dead = true; if (E.io) E.io.disconnect(); };
+  // 彗星清單：多空兩欄依名次排列，代號為彗頭（外側），彗尾拖向中線，分數標在尾端；可飛入、換位滑動、彗頭脈動、尾巴流光
+  const LST_TAIL = { BROOM: 1, WEDGE: 2, DOTS: 3 };
+  const listDraw = (d, a, W, H, C, col, moving, dt) => {
+    g.fillStyle = '#06080F'; g.fillRect(0, 0, W, H);
+    if (moving) E.lt = (E.lt || 0) + dt * Math.max(0, a.lstSpd ?? 1);
+    const t = E.lt || 0, sw = Math.max(0, a.lstSway ?? 1), md = LST_TAIL[a.lstTail] || 1, dn = Math.max(0, Math.min(12, Math.round(a.lstDust ?? 4)));
+    d.ejects.forEach((ev) => { if (ev.id > E.handled) E.handled = ev.id; });
+    g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1; g.beginPath(); g.moveTo(W / 2, 26); g.lineTo(W / 2, H - 6); g.stroke();
+    g.font = '12px system-ui,sans-serif'; g.textBaseline = 'alphabetic'; g.fillStyle = 'rgba(255,255,255,0.6)'; g.textAlign = 'left'; g.fillText('多方看漲', 8, 17); g.textAlign = 'right'; g.fillText('空方看跌', W - 8, 17);
+    const comet = (hx, hy, ux, len, c, fs, rk) => { if (len < 3) return; const hw = (fs + 6) / 2;
+      if (md === 1) { for (let k = -3; k <= 3; k++) { const f = k / 3, ex = hx + ux * len * (1 - Math.abs(f) * 0.25), ey = hy + f * len * 0.22 + Math.sin(t * 2 + rk + k) * 2 * sw;
+          const gr = g.createLinearGradient(hx, hy, ex, ey); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.strokeStyle = gr; g.globalAlpha = 0.75 - Math.abs(f) * 0.4; g.lineWidth = 2.2 - Math.abs(f) * 0.9; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(hx, hy + f * hw * 0.8); g.quadraticCurveTo(hx + ux * len * 0.5, hy + f * len * 0.06 + Math.sin(t * 1.7 + k) * sw, ex, ey); g.stroke(); } }
+      else if (md === 2) { const ex = hx + ux * len, gr = g.createLinearGradient(hx, hy, ex, hy), s2 = Math.sin(t * 2 + rk) * 2 * sw; gr.addColorStop(0, c); gr.addColorStop(0.35, mix(c, 0.15)); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.globalAlpha = 0.6;
+        g.beginPath(); g.moveTo(hx, hy - hw * 1.1); g.quadraticCurveTo(hx + ux * len * 0.6, hy - hw * 0.8, ex, hy - len * 0.1 + s2); g.lineTo(ex, hy + len * 0.1 + s2); g.quadraticCurveTo(hx + ux * len * 0.6, hy + hw * 0.8, hx, hy + hw * 1.1); g.closePath(); g.fill(); }
+      else { for (let k = 0; k < 14; k++) { const q = (t * 0.8 + k / 14 + rk * 0.13) % 1, sp = Math.sin(k * 12.9 + rk) * 0.5 * q * sw; g.fillStyle = k % 3 ? c : '#fff'; g.globalAlpha = (1 - q) * 0.9; g.beginPath(); g.arc(hx + ux * len * q, hy + sp * len * 0.3, 2.2 * (1 - q) + 0.6, 0, 6.283); g.fill(); } }
+      if (a.lstFlow !== false && md !== 3) { const q = (t * 0.9 + rk * 0.23) % 1, x0 = hx + ux * len * (q - 0.15), x1 = hx + ux * len * (q + 0.15), gr = g.createLinearGradient(x0, 0, x1, 0);
+        gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.strokeStyle = gr; g.globalAlpha = 1 - q; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0, hy); g.lineTo(x1, hy); g.stroke(); }
+      for (let k = 0; k < dn; k++) { const q = (t * 0.5 + k / Math.max(1, dn) + rk * 0.11) % 1; g.fillStyle = '#fff'; g.globalAlpha = (1 - q) * 0.7 * (0.5 + 0.5 * Math.sin(t * 9 + k)); g.fillRect(hx + ux * len * q * 0.9 - 1, hy + Math.sin(k * 7) * len * 0.12 * q * Math.max(0.3, sw) - 1, 2, 2); }
+      g.globalAlpha = 1; g.lineCap = 'butt'; g.lineWidth = 1; };
+    const live = new Set(), nMax = Math.max(1, Math.floor((H - 30) / 18)), rows = Math.max(1, Math.min(nMax, Math.max(d.bull.length, d.bear.length))), gap = (H - 30) / rows;
+    ['bull', 'bear'].forEach((side) => { const c = col(side), ux = side === 'bull' ? 1 : -1, list = (d[side] || []).slice(0, rows);
+      list.forEach((nd, i) => { const s = nd.symbol, rk = nd.rank || i + 1; let o = N.get(s); live.add(s);
+        if (!o || o.side !== side) { o = { x: 0, y: 0, vx: 0, vy: 0, a: 1, side, st: 1, rp: 0 }; N.set(s, o); }
+        if (o.ly == null) { o.ly = i; o.lf = a.lstFly === false || !moving ? 1 : 0; o.li = i; }
+        if (o.li != null && i < o.li) o.hit = 1; o.li = i;
+        o.ly = a.lstSlide !== false && moving ? o.ly + (i - o.ly) * Math.min(1, dt * 6) : i; o.lf = moving ? Math.min(1, o.lf + dt * 1.4) : 1;
+        const e = a.lstFly === false ? 1 : 1 - Math.pow(1 - Math.max(0, Math.min(1, o.lf * 1.6 - i * 0.12)), 3);
+        const fs = Math.round(Math.max(9, Math.min(18, a.lblSize || 12, gap - 5)) * (rk === 1 ? 1.15 : 1)), hy = 30 + gap * o.ly + gap / 2, jit = moving ? Math.sin(t * 1.5 + i) * 1.5 * sw : 0;
+        g.font = `700 ${fs}px system-ui,sans-serif`; const bw = g.measureText(s).width + 12, bh = fs + 7, off = (1 - e) * W * 0.5 * -ux;
+        const bx = (side === 'bull' ? 22 + jit : W - 22 - bw + jit) + off, hx = side === 'bull' ? bx + bw : bx;
+        const room = W / 2 - 30 - (side === 'bull' ? hx : W - hx), base = a.lstByScore !== false ? 20 + (nd.final || 0) * 1.1 : 90;
+        comet(hx, hy, ux, Math.max(0, Math.min(base * (a.lstLen ?? 1) * (rk === 1 ? 1.15 : 1) * (0.4 + 0.6 * e), room)), c, fs, rk);
+        g.font = `700 ${fs}px system-ui,sans-serif`; g.beginPath(); if (g.roundRect) g.roundRect(bx, hy - bh / 2, bw, bh, bh / 2); else g.rect(bx, hy - bh / 2, bw, bh);
+        g.fillStyle = 'rgba(0,0,0,0.82)'; g.fill(); g.strokeStyle = c; g.lineWidth = 1; g.stroke();
+        const pu = a.lstPulse !== false && moving; g.globalAlpha = pu ? 0.25 + 0.25 * Math.sin(t * 3 + rk) : 0.35; g.lineWidth = pu ? 5 + 2 * Math.sin(t * 3 + rk) : 3; g.stroke(); g.globalAlpha = 1; g.lineWidth = 1;
+        if (o.hit > 0) { const k = 1 - o.hit; g.strokeStyle = '#fbbf24'; g.globalAlpha = o.hit; g.lineWidth = 2; g.beginPath(); if (g.roundRect) g.roundRect(bx - 2 - 4 * k, hy - bh / 2 - 2 - 4 * k, bw + 4 + 8 * k, bh + 4 + 8 * k, bh); else g.rect(bx - 2 - 4 * k, hy - bh / 2 - 2 - 4 * k, bw + 4 + 8 * k, bh + 4 + 8 * k); g.stroke(); g.globalAlpha = 1; g.lineWidth = 1; o.hit = Math.max(0, o.hit - dt * 1.2); }
+        if (d.sel === s) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(bx - 3, hy - bh / 2 - 3, bw + 6, bh + 6); g.lineWidth = 1; }
+        g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, bx + bw / 2, hy + 0.5);
+        g.font = '11px system-ui,sans-serif'; g.fillStyle = 'rgba(255,255,255,0.55)'; g.textAlign = side === 'bull' ? 'right' : 'left'; g.fillText(String(rk), side === 'bull' ? bx - 4 : bx + bw + 4, hy);
+        g.globalAlpha = e; g.fillStyle = c; g.font = '12px system-ui,sans-serif'; g.textAlign = side === 'bull' ? 'right' : 'left'; const sx = side === 'bull' ? W / 2 - 8 : W / 2 + 8;
+        g.fillText(String(Math.round(nd.final || 0)), sx, hy); if (nd.whale) { g.fillStyle = '#fbbf24'; g.beginPath(); g.arc(sx + (side === 'bull' ? -24 : 24), hy, 2.5, 0, 6.283); g.fill(); }
+        g.globalAlpha = 1; g.textBaseline = 'alphabetic';
+        Object.assign(o, { x: bx + bw / 2, y: hy, r: Math.max(8, bw / 2 - 6), rank: rk, fin: nd.final, sym: s, st: 1, a: 1, whale: nd.whale, hot: nd.hot }); }); });
+    N.forEach((o, s) => { if (!live.has(s)) N.delete(s); }); };
   const frame = (ts) => {
     if (!cv.isConnected) { stop(); return; }
     E.raf = requestAnimationFrame(frame);
@@ -8375,6 +8421,8 @@ function starFx(cv, src) {
     const trlP = (s, i, n) => { const rr = i === 0 ? 0 : 0.22 + 0.78 * i / Math.max(1, n - 1), an = i * 2.39996 + sg(s) * E.clk * a.trlSpd * 0.15; return [cx(s) + Math.cos(an) * maxR * rr, cy + Math.sin(an) * maxR * rr]; };
     const holP = (s, i, n) => { const rr = 0.55 + 0.6 * i / Math.max(1, n - 1), an = i * 2.39996 + sg(s) * E.clk * a.holeSpd * 0.3 / Math.pow(rr, 1.5); return [cx(s) + Math.cos(an) * HR * rr, cy + Math.sin(an) * HR * rr * Math.min(0.85, HT + 0.4)]; };
     if (dark && moving) { E.rot += dt * 0.05 * (0.4 + a.turbulence) * (gal ? a.galSpin : 1); E.clk += dt; } else if (!moving) { E.rot = 0; E.pu = []; }
+    if (a.style === 'LIST') { listDraw(d, a, W, H, C, col, moving, dt); return; }
+    N.forEach((o) => { o.ly = o.lf = o.li = null; });
     const NR = Math.min(W * 0.22, H * 0.4), nx = (s, dv, an) => cx(s) + Math.cos(an + sg(s) * E.rot * 0.8) * NR * dv, ny = (s, dv, an) => cy + Math.sin(an + sg(s) * E.rot * 0.8) * NR * dv * 0.85;
     // 背景：螺旋星系（深空、盤面霧光、旋臂恆星、核心光芒）或分隔線
     if (gal) {
@@ -8722,6 +8770,8 @@ async function starSettings() {
       : an.style === 'CONST' ? rg(an, 'cstLine', '連線亮度', 0, 2.5, 0.1, '×') + rg(an, 'cstTwk', '星光閃爍', 0, 2, 0.1, '×')
       : an.style === 'RIPPLE' ? rg(an, 'ripSpd', '擴散速度', 0.2, 3, 0.1, '×') + rg(an, 'ripAmp', '波紋範圍', 0.3, 2.5, 0.1, '×')
       : an.style === 'MATRIX' ? rg(an, 'mtxSpd', '落下速度', 0.2, 3, 0.1, '×') + rg(an, 'mtxAmt', '字元欄數', 0.3, 2, 0.1, '×')
+      : an.style === 'LIST' ? `<div class="small" style="margin-top:4px">尾型</div>${sg(an, 'lstTail', [['BROOM', '掃把尾'], ['WEDGE', '楔形光尾'], ['DOTS', '粒子尾']])}` + rg(an, 'lstLen', '彗尾長度', 0.5, 2.5, 0.1, '×') + rg(an, 'lstSpd', '彗尾動畫速度（0＝靜止）', 0, 3, 0.1, '×') + rg(an, 'lstSway', '擺動幅度', 0, 3, 0.1, '×') + rg(an, 'lstDust', '星塵數量', 0, 12, 1, ' 顆')
+        + `<div>${ck(an, 'lstPulse', '彗頭光暈脈動')}</div><div>${ck(an, 'lstFlow', '尾巴流光')}</div><div>${ck(an, 'lstByScore', '尾長依分數')}</div><div>${ck(an, 'lstSlide', '換位滑動動畫（升名次閃金框）')}</div><div>${ck(an, 'lstFly', '首次出現飛入')}</div><div class="small muted">代號為彗頭在外側、分數在中線旁；字級沿用「星點」的代號字級。</div>`
       : an.style === 'FIELD' ? rg(an, 'fldLines', '磁力線數', 3, 9, 1, ' 條') + rg(an, 'fldSpd', '流動速度', 0, 3, 0.1, '×')
       : rg(an, 'clsSpread', '星團擴散範圍', 0.6, 1.25, 0.05, '×') + `<div>${ck(an, 'clsLine', '中間分隔線')}</div>`;
     return `${sec('all', '整體', an.anim ? '速度 ' + an.speed + '×' : '動畫關閉', rg(an, 'speed', '動畫速度', 0.3, 2.5, 0.1, '×') + rg(an, 'height', '雷達高度（畫面比例）', 0.25, 0.7, 0.01) + rg(an, 'listSec', '排行更新間隔', 2, 15, 1, ' 秒') + rg(an, 'scanMin', '盤中重新分析間隔', 1, 15, 1, ' 分'), 'anim')}
@@ -8735,7 +8785,7 @@ async function starSettings() {
       <div style="text-align:right;margin-top:4px"><button type="button" class="btn sm" data-rs="*">動畫全部回預設</button></div>`; };
   const OPEN = new Set(['style']);
   const RS = { all: ['anim', 'speed', 'height', 'listSec', 'scanMin'], style: ['density', 'galSpin', 'galBright', 'galCore', 'neuLink', 'neuPulse', 'neuDust', 'clsSpread', 'clsLine', 'dstRise', 'dstTwk', 'dstBokeh', 'orbSpd', 'orbTilt', 'orbLine', 'aurBands', 'aurAmp', 'aurSpd', 'holeSpd', 'holeTilt', 'holeGlow', 'radSpd', 'radTrail', 'radRings', 'hivSize', 'hivHeat', 'hivPulse',
-    'metSpd', 'metAmt', 'metTail', 'comSpd', 'comTail', 'nebGlow', 'nebSpd', 'novSpd', 'novSize', 'trlSpd', 'trlLen', 'mrgSpd', 'mrgPull', 'cstLine', 'cstTwk', 'ripSpd', 'ripAmp', 'mtxSpd', 'mtxAmt', 'fldLines', 'fldSpd'], node: ['scale', 'motion', 'pulseAmp', 'turbulence', 'labelN', 'lblSize', 'lblBox'],
+    'metSpd', 'metAmt', 'metTail', 'comSpd', 'comTail', 'nebGlow', 'nebSpd', 'novSpd', 'novSize', 'trlSpd', 'trlLen', 'mrgSpd', 'mrgPull', 'cstLine', 'cstTwk', 'ripSpd', 'ripAmp', 'mtxSpd', 'mtxAmt', 'fldLines', 'fldSpd', 'lstTail', 'lstLen', 'lstSpd', 'lstSway', 'lstDust', 'lstPulse', 'lstFlow', 'lstByScore', 'lstSlide', 'lstFly'], node: ['scale', 'motion', 'pulseAmp', 'turbulence', 'labelN', 'lblSize', 'lblBox'],
     eject: ['eject', 'ejectAmt', 'ejectDur'], beam: ['whaleBeam', 'whaleX', 'beamSec'], magnet: ['magnet', 'magSpd', 'magR'], flow: ['flow', 'flowAmt', 'flowSpd'], haze: ['haze', 'hazeA', 'hazeR'] };
   let eng = null;
   const ok = await dialog('雙極星團雷達設定', `<div style="position:sticky;top:-18px;z-index:3;background:var(--card);padding:2px 0 4px"><canvas id="stPv" style="width:100%;height:170px;display:block;border:1px solid var(--border);border-radius:10px"></canvas>
