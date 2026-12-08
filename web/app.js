@@ -1289,7 +1289,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.484","sha":"b2a37aa","at":"2026-12-08 15:50"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"70943bc","at":"2026-12-08 20:52"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -4133,7 +4133,8 @@ VIEWS.report = {
     if (S.route !== 'report') return;
     if (!ok) { $('#dyn').innerHTML = '<div class="card" style="padding:0;overflow:hidden"><iframe src="/report" style="width:100%;height:80vh;border:0;background:#fff"></iframe></div>'; return; }
     if (!m) { $('#dyn').innerHTML = '<div class="card empty">今日報告尚未產生，交易日收盤後再來看看。</div>'; return; }
-    $('#dyn').innerHTML = `<div class="grid g2 stack">${m.img ? `<div class="card" style="padding:6px"><img src="/report.jpg?d=${encodeURIComponent(m.date)}" alt="盤後報告" style="width:100%;border-radius:8px;display:block"></div>` : ''}
+    const imgs = m.cards ? String(m.cards).split(',').filter((k) => /^(card|c\d{1,2}|f|t|L)$/.test(k)).map((k) => k === 'L' ? 'report' : 'report-' + k) : (m.img ? ['report'] : []);
+    $('#dyn').innerHTML = `<div class="grid g2 stack">${imgs.map((f) => `<div class="card" style="padding:6px"><img src="/${f}.jpg?d=${encodeURIComponent(m.date)}" alt="盤後報告" style="width:100%;border-radius:8px;display:block"></div>`).join('')}
       <div class="card"><h2>${esc(m.date)}<span class="r"><button class="btn sm" id="rcp">複製文字</button></span></h2><pre style="white-space:pre-wrap;font-family:inherit;line-height:1.7;margin:0">${esc(m.text || '')}</pre></div></div>
       <div class="small muted" style="margin-top:8px">內容僅為分析成果，不構成投資建議；投資有風險，請自行評估並自負盈虧。</div>`;
     $('#rcp').onclick = () => { navigator.clipboard.writeText(m.text || '').then(() => toast('已複製')); };
