@@ -981,7 +981,7 @@ function chartZoom(cv, wrap, n, def, geo, redraw) {
   wrap._zoom = (f) => { if (f === 0) { z.count = def; z.off = 0; redraw(); } else apply(z.count * f, 1); };
   const frac = (clientX) => { const r = cv.getBoundingClientRect(); return clamp((clientX - r.left - geo.padL) / geo.w, 0, 1); };
   cv.onwheel = (e) => { e.preventDefault(); apply(z.count * (e.deltaY > 0 ? 1.15 : 1 / 1.15), frac(e.clientX)); };
-  cv.ondblclick = () => { z.count = def; z.off = 0; redraw(); };
+  cv.ondblclick = () => { if (DRW.on && wrap._drwSym) return; z.count = def; z.off = 0; redraw(); };
   cv.onmousedown = (e) => {
     if (e.button !== 0) return; const x0 = e.clientX, off0 = z.off; let moved = false; cv.style.cursor = 'grabbing';
     const mv = (ev) => { const d = Math.round((ev.clientX - x0) / (geo.w / z.count)); if (d) moved = true; const nv = clamp(off0 + d, 0, n - z.count); if (nv !== z.off) { z.off = nv; redraw(); } };
@@ -989,9 +989,9 @@ function chartZoom(cv, wrap, n, def, geo, redraw) {
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
   };
   let t0 = null;
-  cv.ontouchstart = (e) => { if (e.touches.length === 2) { t0 = { d: Math.abs(e.touches[0].clientX - e.touches[1].clientX) || 1, c: z.count, f: frac((e.touches[0].clientX + e.touches[1].clientX) / 2) }; } else if (e.touches.length === 1) t0 = { x: e.touches[0].clientX, off: z.off }; };
+  cv.ontouchstart = (e) => { if (wrap._drwBusy) { t0 = null; return; } if (e.touches.length === 2) { t0 = { d: Math.abs(e.touches[0].clientX - e.touches[1].clientX) || 1, c: z.count, f: frac((e.touches[0].clientX + e.touches[1].clientX) / 2) }; } else if (e.touches.length === 1) t0 = { x: e.touches[0].clientX, off: z.off }; };
   cv.ontouchmove = (e) => {
-    if (!t0) return;
+    if (!t0 || wrap._drwBusy) return;
     if (e.touches.length === 2 && t0.d) { e.preventDefault(); const d = Math.abs(e.touches[0].clientX - e.touches[1].clientX) || 1; apply(t0.c * t0.d / d, t0.f); }
     else if (e.touches.length === 1 && t0.x != null) { const dd = Math.round((e.touches[0].clientX - t0.x) / (geo.w / z.count)); if (Math.abs(e.touches[0].clientX - t0.x) > 8) e.preventDefault(); const nv = clamp(t0.off + dd, 0, n - z.count); if (nv !== z.off) { z.off = nv; redraw(); } }
   };
@@ -1039,7 +1039,7 @@ function drawChart(wrap, bars, opt) {
   const ma = { 20: sma(c, 20) }; MAS.forEach((p) => { ma[p] = sma(c, p); });
   const n = bars.length; const def = Math.min(n, opt.count || n); const z = zoomState(wrap, opt.key || 'k' + n, def, n);
   const from = Math.max(0, n - z.count - z.off); const vis = bars.slice(from, n - z.off);
-  const OV = opt.overlay || null; const fut = OV ? 6 : 0;
+  const OV = opt.overlay || null; const fut = OV ? 6 : z.off ? 0 : opt.drwSpace || 0;
   const cw = (W - padL - padR) / Math.max(vis.length + fut, 1);
   let hi = -Infinity, lo = Infinity, vmax = 0;
   vis.forEach((b, i) => { hi = Math.max(hi, b.h); lo = Math.min(lo, b.l); vmax = Math.max(vmax, b.v || 0);
@@ -1147,8 +1147,262 @@ function drawChart(wrap, bars, opt) {
   cv.onmouseleave = () => { tip.innerHTML = info(vis.length - 1); xh.clear(); };
   chartZoom(cv, wrap, n, def, { padL, w: W - padL - padR }, () => drawChart(wrap, bars, opt));
   const zi = wrap.parentElement && wrap.parentElement.querySelector('.zinfo'); if (zi) zi.textContent = z.count !== def || z.off ? `顯示 ${vis.length} 根（${vis[0].d} ～ ${vis[vis.length - 1].d}）` : '';
+  // 畫線工具：輸出座標對應（日／週 K），重畫疊層
+  wrap._map = opt.intraday ? null : { bars, from, cw, top, mainH, padL, padR, W, H, hi, lo, weekly: !!opt.weekly };
+  if (wrap._drwSym || wrap.querySelector('canvas.drw')) drwRender(wrap);
 }
 /** 當日走勢（分時線＋昨收基準＋成交量） */
+// ───────── 圖表畫線工具（個股頁日／週 K 主圖；網頁版專屬，App 不同步；功能鎖 CHART） ─────────
+// 存 localStorage `cetf_drw_<代號>`（每檔 ≤ DRW_MAX 件）：{id,t,pts:[{d,p,o}],c,w,s,txt,lk,hd}；d＝K 棒日期（未來／過去以平日推算，週 K 以週推算），o＝筆刷小數位移。
+// 設定 `S.pref.drw`（mag 磁吸、stay 連續繪製、def 各工具上次樣式）。座標取自 drawChart 輸出的 `wrap._map`，畫在疊層 `canvas.drw`。
+const DRW_T = { cursor: ['選取', 'M6 3l9 7-4.2 1 2.4 5-2 .9-2.4-5L6 15z'],
+  trend: ['趨勢線', 'M4 16L16 4'], ray: ['射線', 'M4 15L19 4M4 15m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'], ext: ['延伸線', 'M1 18L19 2'],
+  hline: ['水平線', 'M1 10h18'], hray: ['水平射線', 'M5 10h14M5 10m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'], vline: ['垂直線', 'M10 1v18'],
+  chan: ['平行通道', 'M2 11L14 3M6 17L18 9'], fib: ['斐波那契回撤', 'M2 3h16M2 7.5h16M2 11h16M2 17h16'],
+  rect: ['矩形', 'M3 5h14v10H3z'], arrow: ['箭頭', 'M4 16L15 5M9 5h6v6'], brush: ['筆刷', 'M2 14c3-7 5 2 8-3s5-6 8-7'], text: ['文字', 'M4 4h12M10 4v13'],
+  meas: ['價差測量', 'M4 3v14M16 3v14M4 10h12M7 7l-3 3 3 3M13 7l3 3-3 3'], rr: ['風報比試算', 'M3 3h14v7H3zM3 10h14v7H3z'] };
+const DRW_G = [['cursor'], ['trend', 'ray', 'ext', 'hline', 'hray', 'vline', 'chan'], ['fib', 'rect', 'arrow', 'brush', 'text'], ['meas', 'rr']];
+const DRW_TWO = ['trend', 'ray', 'ext', 'chan', 'fib', 'rect', 'arrow', 'meas'], DRW_ONE = ['hline', 'hray', 'vline', 'text', 'rr'];
+const DRW_COL = ['#38bdf8', '#f59e0b', '#ef4444', '#22c55e', '#a855f7', '#ec4899', '#94a3b8', '#f97316'];
+const DRW_FIB = [[0, '#94a3b8'], [0.236, '#ef4444'], [0.382, '#f59e0b'], [0.5, '#22c55e'], [0.618, '#38bdf8'], [0.786, '#a855f7'], [1, '#94a3b8'], [1.618, '#ec4899']];
+const DRW_IC = { mag: 'M5 3v7a5 5 0 0 0 10 0V3h-3.4v7a1.6 1.6 0 0 1-3.2 0V3zM5 6h3.4M11.6 6H15', undo: 'M7 4L3 8l4 4M3 8h9a4.5 4.5 0 0 1 0 9H9', redo: 'M13 4l4 4-4 4M17 8H8a4.5 4.5 0 0 0 0 9h3',
+  eye: 'M1.5 10S5 4 10 4s8.5 6 8.5 6-3.5 6-8.5 6-8.5-6-8.5-6zM10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z', lock: 'M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3', del: 'M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11', dup: 'M7 7h10v10H7zM4 13V3h10', lay: 'M10 2l8 4-8 4-8-4zM2 10l8 4 8-4M2 14l8 4 8-4' };
+const DRW_MAX = 200;
+const DRW = { intra: false, on: false, tool: 'cursor', sel: null, draft: null, hist: [], fut: [], sym: null, items: [], hideAll: false, lay: false, drag: null, down: null, wrap: null };
+const drwSvg = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+function drwCfg() { const c = S.pref.drw && typeof S.pref.drw === 'object' ? S.pref.drw : (S.pref.drw = {}); if (c.mag == null) c.mag = true; if (!c.def || typeof c.def !== 'object') c.def = {}; return c; }
+// 日期（YYYY/MM/DD）與索引互換：K 棒範圍內用二分搜尋（取 ≤ 日期的最後一根），範圍外以平日／週推算
+const drwMs = (s) => { const a = String(s).split('/').map(Number); return Date.UTC(a[0], a[1] - 1, a[2]); };
+const drwYmd = (t) => { const d = new Date(t); return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0'); };
+function drwStep(s, k, wk) { let t = drwMs(s); if (wk) return drwYmd(t + k * 6048e5); const st = k > 0 ? 1 : -1; let c = Math.min(Math.abs(k), 5000);
+  while (c > 0) { t += st * 864e5; const w = new Date(t).getUTCDay(); if (w && w < 6) c--; } return drwYmd(t); }
+function drwGap(a, b, wk) { const ta = drwMs(a), tb = drwMs(b); if (wk) return Math.round((tb - ta) / 6048e5); let c = 0;
+  for (let t = ta + 864e5, k = 0; t <= tb && k < 8000; t += 864e5, k++) { const w = new Date(t).getUTCDay(); if (w && w < 6) c++; } return c; }
+function drwIdx(m, d) { const b = m.bars, n = b.length; if (d > b[n - 1].d) return n - 1 + drwGap(b[n - 1].d, d, m.weekly); if (d < b[0].d) return -drwGap(d, b[0].d, m.weekly);
+  let lo = 0, hi = n - 1; while (lo < hi) { const md = (lo + hi + 1) >> 1; if (b[md].d <= d) lo = md; else hi = md - 1; } return lo; }
+function drwDate(m, i) { const b = m.bars, n = b.length; if (i >= 0 && i < n) return b[i].d; return i >= n ? drwStep(b[n - 1].d, i - n + 1, m.weekly) : drwStep(b[0].d, i, m.weekly); }
+function drwGeo(m) { const k = (m.hi - m.lo) || 1; return { m, PW: m.W - m.padR, B: m.top + m.mainH, X: (i) => m.padL + (i - m.from) * m.cw + m.cw / 2, Y: (p) => m.top + (m.hi - p) / k * m.mainH,
+  IX: (x) => m.from + (x - m.padL - m.cw / 2) / m.cw, PY: (y) => m.hi - (y - m.top) / m.mainH * k }; }
+const drwP = (it, m) => it.P || it.pts.map((q) => ({ i: drwIdx(m, q.d) + (q.o || 0), p: q.p }));
+const drwRp = (p) => +(+p).toFixed(Math.abs(p) >= 1 ? 2 : 4);
+const drwToPts = (it, P, m) => P.map((q) => { const r = Math.round(q.i); const pt = { d: drwDate(m, r), p: drwRp(q.p) }; if (it.t === 'brush' && q.i !== r) pt.o = +(q.i - r).toFixed(3); return pt; });
+function drwAnchor(G, x, y) { const m = G.m, i = Math.round(G.IX(x)); const p = G.PY(y);
+  if (drwCfg().mag && i >= 0 && i < m.bars.length) { const b = m.bars[i]; let best = null, bd = 24; [b.o, b.h, b.l, b.c].forEach((v) => { const d = Math.abs(G.Y(v) - y); if (v != null && d < bd) { bd = d; best = v; } }); if (best != null) return { i, p: best }; }
+  return { i, p: drwRp(p) }; }
+// ── 幾何：線段、多邊形（點選與繪製共用）
+const drwChanOff = (P) => { const [a, b, c] = P; if (!c) return 0; const k = b.i === a.i ? 0 : (b.p - a.p) / (b.i - a.i); return c.p - (a.p + k * (c.i - a.i)); };
+const drwFont = (it) => `${it.w >= 3 ? 17 : it.w === 2 ? 14 : 12}px sans-serif`;
+function drwExt(x1, y1, x2, y2, back, fwd, L0) { const dx = x2 - x1, dy = y2 - y1; if (!dx && !dy) return [x1, y1, x2, y2]; const L = L0 / Math.hypot(dx, dy);
+  return [back ? x1 - dx * L : x1, back ? y1 - dy * L : y1, fwd ? x2 + dx * L : x2, fwd ? y2 + dy * L : y2]; }
+function drwShapes(it, P, G, g) {
+  const Q = P.map((q) => [G.X(q.i), G.Y(q.p)]), segs = [], polys = [], L0 = (G.PW + G.B) * 4;
+  const box = (a, b) => polys.push([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]);
+  switch (it.t) {
+    case 'trend': case 'arrow': segs.push([...Q[0], ...Q[1]]); break;
+    case 'ray': segs.push(drwExt(...Q[0], ...Q[1], false, true, L0)); break;
+    case 'ext': segs.push(drwExt(...Q[0], ...Q[1], true, true, L0)); break;
+    case 'hline': segs.push([-10, Q[0][1], G.PW + 10, Q[0][1]]); break;
+    case 'hray': segs.push([Q[0][0], Q[0][1], G.PW + 10, Q[0][1]]); break;
+    case 'vline': segs.push([Q[0][0], -10, Q[0][0], G.B + 10]); break;
+    case 'chan': segs.push([...Q[0], ...Q[1]]); if (Q[2]) { const dp = drwChanOff(P), a = [Q[0][0], G.Y(P[0].p + dp)], b = [Q[1][0], G.Y(P[1].p + dp)]; segs.push([...a, ...b]); polys.push([Q[0], Q[1], b, a]); } break;
+    case 'rect': case 'meas': box(Q[0], Q[1]); break;
+    case 'fib': { const x1 = Math.min(Q[0][0], Q[1][0]); DRW_FIB.forEach(([lv]) => { const y = G.Y(P[1].p + (P[0].p - P[1].p) * lv); segs.push([x1, y, G.PW, y]); }); box([x1, Q[0][1]], [G.PW, Q[1][1]]); break; }
+    case 'brush': for (let k = 1; k < Q.length; k++) segs.push([...Q[k - 1], ...Q[k]]); break;
+    case 'text': { let w = 60; if (g) { g.font = drwFont(it); w = g.measureText(it.txt || '').width; } polys.push([[Q[0][0] - 4, Q[0][1] - 18], [Q[0][0] + w + 4, Q[0][1] - 18], [Q[0][0] + w + 4, Q[0][1] + 6], [Q[0][0] - 4, Q[0][1] + 6]]); break; }
+    case 'rr': box([Q[0][0], Q[1][1]], [Q[1][0], Q[2][1]]); break;
+  }
+  return { Q, segs, polys };
+}
+const drwDSeg = (px, py, [x1, y1, x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy; let t = l ? ((px - x1) * dx + (py - y1) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - x1 - t * dx, py - y1 - t * dy); };
+const drwInPoly = (px, py, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) c = !c; } return c; };
+function drwHit(it, G, x, y, tol, g) { if (it.hd || DRW.hideAll) return false; const s = drwShapes(it, drwP(it, G.m), G, g); return s.segs.some((q) => drwDSeg(x, y, q) <= tol) || s.polys.some((p) => drwInPoly(x, y, p)); }
+function drwHitHandle(it, G, x, y, tol) { const Q = drwShapes(it, drwP(it, G.m), G).Q; for (let k = Q.length - 1; k >= 0; k--) if (Math.hypot(x - Q[k][0], y - Q[k][1]) <= tol + 4) return it.t === 'brush' ? -1 : k; return -1; }
+const drwRr = (P) => { const [e, t, s] = P, long = t.p >= e.p, risk = Math.abs(e.p - s.p), rew = Math.abs(t.p - e.p); return { long, rr: risk ? rew / risk : 0, e: e.p, t: t.p, s: s.p }; };
+function drwRrFix(P, h) { if (h === 0) P[2].i = P[0].i; if (h === 2) P[2].i = P[0].i; if (P[1].i <= P[0].i) P[1].i = P[0].i + 1; }
+// ── 繪製
+function drwItem(g, it, P, G, C) {
+  const s = drwShapes(it, P, G, g), Q = s.Q; g.strokeStyle = g.fillStyle = it.c; g.lineWidth = it.w; g.setLineDash(it.s === 1 ? [7, 5] : it.s === 2 ? [2, 4] : []);
+  const line = (a) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[2], a[3]); g.stroke(); };
+  const label = (txt, x, y, col, mid) => { g.setLineDash([]); g.font = '11px sans-serif'; const w = g.measureText(txt).width; const bx = mid ? x - w / 2 - 5 : x;
+    g.fillStyle = C.card; g.globalAlpha = 0.85; g.fillRect(bx, y - 9, w + 10, 18); g.globalAlpha = 1; g.fillStyle = col; g.fillText(txt, bx + 5, y); };
+  const fillBox = (p, col, a) => { g.fillStyle = col; g.globalAlpha = a; g.fillRect(p[0][0], p[0][1], p[2][0] - p[0][0], p[2][1] - p[0][1]); g.globalAlpha = 1; };
+  switch (it.t) {
+    case 'chan': s.segs.forEach(line); if (s.polys[0]) { g.globalAlpha = 0.1; g.beginPath(); s.polys[0].forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.fill(); g.globalAlpha = 1;
+      const dp = drwChanOff(P) / 2; g.setLineDash([4, 4]); g.lineWidth = 1; line([Q[0][0], G.Y(P[0].p + dp), Q[1][0], G.Y(P[1].p + dp)]); } break;
+    case 'rect': { const p = s.polys[0]; fillBox(p, it.c, 0.12); g.strokeRect(p[0][0], p[0][1], p[2][0] - p[0][0], p[2][1] - p[0][1]); break; }
+    case 'fib': { const x1 = Math.min(Q[0][0], Q[1][0]); g.setLineDash([]); DRW_FIB.forEach(([lv, col], k) => { const pr = P[1].p + (P[0].p - P[1].p) * lv, y = G.Y(pr);
+        if (k < DRW_FIB.length - 1) { const ny = G.Y(P[1].p + (P[0].p - P[1].p) * DRW_FIB[k + 1][0]); g.fillStyle = col; g.globalAlpha = 0.06; g.fillRect(x1, Math.min(y, ny), G.PW - x1, Math.abs(ny - y)); g.globalAlpha = 1; }
+        g.strokeStyle = col; g.lineWidth = it.w; line([x1, y, G.PW, y]); label(lv + '（' + fmtPx(pr) + '）', x1 + 2, y - 10, col); });
+      g.strokeStyle = it.c; g.setLineDash([3, 4]); g.lineWidth = 1; line([...Q[0], ...Q[1]]); break; }
+    case 'arrow': { line(s.segs[0]); const [x1, y1, x2, y2] = s.segs[0], a = Math.atan2(y2 - y1, x2 - x1), L = 8 + it.w * 3; g.setLineDash([]); g.beginPath(); g.moveTo(x2, y2);
+      g.lineTo(x2 - L * Math.cos(a - 0.45), y2 - L * Math.sin(a - 0.45)); g.lineTo(x2 - L * Math.cos(a + 0.45), y2 - L * Math.sin(a + 0.45)); g.closePath(); g.fill(); break; }
+    case 'brush': g.setLineDash([]); g.lineJoin = g.lineCap = 'round'; g.beginPath(); Q.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.lineJoin = g.lineCap = 'butt'; break;
+    case 'text': g.setLineDash([]); g.font = drwFont(it); g.textBaseline = 'alphabetic'; g.fillText(it.txt || '', Q[0][0], Q[0][1]); g.textBaseline = 'middle'; break;
+    case 'meas': { const d = P[1].p - P[0].p, col = d >= 0 ? C.up : C.dn, p = s.polys[0]; fillBox(p, col, 0.14); g.strokeStyle = col; g.setLineDash([]); g.lineWidth = 1;
+      const cx = (Q[0][0] + Q[1][0]) / 2; line([cx, Q[0][1], cx, Q[1][1]]);
+      label(fmtSigned(d, Math.abs(P[0].p) >= 100 ? 1 : 2) + '（' + fmtPct(P[0].p ? d / P[0].p * 100 : 0) + '）・' + Math.abs(Math.round(P[1].i) - Math.round(P[0].i)) + ' 根', cx, Q[1][1] + (d >= 0 ? -14 : 14), col, true); break; }
+    case 'rr': { const r = drwRr(P), x0 = Q[0][0], x1 = Q[1][0], yE = Q[0][1], yT = Q[1][1], yS = Q[2][1], tc = r.long ? C.up : C.dn, sc = r.long ? C.dn : C.up;
+      g.globalAlpha = 0.16; g.fillStyle = tc; g.fillRect(x0, Math.min(yE, yT), x1 - x0, Math.abs(yT - yE)); g.fillStyle = sc; g.fillRect(x0, Math.min(yE, yS), x1 - x0, Math.abs(yS - yE)); g.globalAlpha = 1;
+      g.setLineDash([]); g.lineWidth = 1; g.strokeStyle = it.c; line([x0, yE, x1, yE]); g.strokeStyle = tc; line([x0, yT, x1, yT]); g.strokeStyle = sc; line([x0, yS, x1, yS]);
+      const pc = (v) => fmtPct(r.e ? (v / r.e - 1) * 100 : 0), cx = (x0 + x1) / 2;
+      label((r.long ? '目標行情：' : '下看行情：') + fmtPx(r.t) + '（' + pc(r.t) + '）', cx, yT + (r.long ? -12 : 12), tc, true);
+      label((r.long ? '進場行情：≈ ' : '警示行情：≈ ') + fmtPx(r.e) + '｜風報比 1 : ' + r.rr.toFixed(2), cx, yE + (r.long ? 12 : -12), it.c, true);
+      label((r.long ? '停損行情：' : '解除行情：') + fmtPx(r.s) + '（' + pc(r.s) + '）', cx, yS + (r.long ? 12 : -12), sc, true); break; }
+    case 'hline': case 'hray': line(s.segs[0]); label(fmtPx(P[0].p), Math.max(4, Math.min(G.PW - 70, it.t === 'hray' ? Q[0][0] + 6 : G.PW - 70)), Q[0][1] - 11, it.c); break;
+    default: s.segs.forEach(line);
+  }
+  g.setLineDash([]);
+}
+function drwRender(wrap) {
+  if (!wrap) return; const cv = wrap.querySelector('canvas'); let o = wrap.querySelector('canvas.drw'); const m = wrap._map;
+  const on = !!(cv && m && m.bars && m.bars.length && wrap._drwSym && wrap._drwSym === DRW.sym);
+  if (!on) { if (o) o.getContext('2d').clearRect(0, 0, o.width, o.height); return; }
+  if (!o) { o = document.createElement('canvas'); o.className = 'drw'; cv.after(o); }
+  const dpr = pxRatio(); if (o.width !== Math.round(m.W * dpr) || o.height !== Math.round(m.H * dpr)) { o.width = Math.round(m.W * dpr); o.height = Math.round(m.H * dpr); } o.style.height = m.H + 'px';
+  const g = o.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, m.W, m.H); g.font = '11px sans-serif'; g.textBaseline = 'middle';
+  const G = drwGeo(m), C = { up: css('--up') || '#ef4444', dn: css('--down') || '#22c55e', card: css('--card') || '#171d2b', acc: css('--primary') || '#3b82f6', mut: css('--muted') || '#8b95a8' };
+  g.save(); g.beginPath(); g.rect(0, 0, G.PW, G.B + 4); g.clip();
+  if (!DRW.hideAll) DRW.items.forEach((it) => { if (!it.hd) drwItem(g, it, drwP(it, m), G, C); });
+  if (DRW.draft) drwItem(g, DRW.draft, DRW.draft.P, G, C);
+  const si = DRW.on ? DRW.items.find((x) => x.id === DRW.sel) : null;
+  if (si && !si.hd && !DRW.hideAll && si.t !== 'brush') drwShapes(si, drwP(si, m), G, g).Q.forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fillStyle = C.card; g.fill(); g.lineWidth = 2; g.strokeStyle = si.lk ? C.mut : C.acc; g.stroke(); });
+  g.restore();
+  // 右側價格欄：水平線與選取中物件的價位
+  const tag = (p, col) => { const y = G.Y(p); if (y < m.top - 6 || y > G.B + 6) return; g.fillStyle = col; g.fillRect(G.PW + 1, y - 8, m.padR - 2, 16); g.fillStyle = '#fff'; g.font = '10px sans-serif'; g.fillText(fmtPx(p), G.PW + 3, y); };
+  if (!DRW.hideAll) DRW.items.forEach((it) => { if (!it.hd && (it.t === 'hline' || it.t === 'hray')) tag(it.pts[0].p, it.c); });
+  if (si && !si.hd && !DRW.hideAll && !['vline', 'brush', 'text'].includes(si.t)) [...new Set(drwP(si, m).map((q) => q.p))].forEach((p) => tag(p, si.c));
+}
+// ── 資料與歷程
+function drwLoad(sym) { DRW.sym = sym; const v = store.get('drw_' + sym, []); DRW.items = Array.isArray(v) ? v.filter((x) => x && DRW_T[x.t] && Array.isArray(x.pts) && x.pts.length && x.pts.every((q) => q && typeof q.d === 'string' && isFinite(q.p))) : [];
+  DRW.hist = []; DRW.fut = []; DRW.sel = null; DRW.draft = null; DRW.drag = null; }
+function drwSave() { if (!DRW.sym) return; if (DRW.items.length) store.set('drw_' + DRW.sym, DRW.items); else store.del('drw_' + DRW.sym); }
+function drwSnap() { DRW.hist.push(JSON.stringify(DRW.items)); if (DRW.hist.length > 50) DRW.hist.shift(); DRW.fut = []; }
+function drwChanged() { drwSave(); drwUi(); drwRender(DRW.wrap); }
+function drwUndo() { if (!DRW.hist.length) return; DRW.fut.push(JSON.stringify(DRW.items)); DRW.items = JSON.parse(DRW.hist.pop()); DRW.sel = null; drwChanged(); }
+function drwRedo() { if (!DRW.fut.length) return; DRW.hist.push(JSON.stringify(DRW.items)); DRW.items = JSON.parse(DRW.fut.pop()); DRW.sel = null; drwChanged(); }
+const drwSelItem = () => DRW.items.find((x) => x.id === DRW.sel) || null;
+function drwNew(t, a) { const d = drwCfg().def[t] || {}; const it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t, P: [{ ...a }], c: d.c || (t === 'rr' || t === 'fib' ? '#94a3b8' : '#38bdf8'), w: d.w || (t === 'fib' ? 1 : 2), s: d.s || 0 };
+  if (DRW_TWO.includes(t)) it.P.push({ ...a }); if (t === 'rr') it.P.push({ i: a.i + 15, p: drwRp(a.p * 1.06) }, { i: a.i, p: drwRp(a.p * 0.97) }); return it; }
+function drwCommit(it) { const m = DRW.wrap && DRW.wrap._map; DRW.draft = null; if (!m) return;
+  if (DRW.items.length >= DRW_MAX) { toast('每檔最多 ' + DRW_MAX + ' 件畫線，請先刪除不需要的'); drwRender(DRW.wrap); return; }
+  it.pts = drwToPts(it, it.P, m); delete it.P; drwSnap(); DRW.items.push(it); DRW.sel = it.id; if (!drwCfg().stay) DRW.tool = 'cursor'; drwChanged(); }
+function drwFinish() { const d = DRW.draft; if (!d) return; if (d.t === 'chan' && d.P.length === 2) { if (d.P[0].i === d.P[1].i && d.P[0].p === d.P[1].p) return; d.P.push({ ...d.P[1] }); return; }
+  if (d.t !== 'chan' && DRW_TWO.includes(d.t) && d.P[0].i === d.P[1].i && d.P[0].p === d.P[1].p) return; drwCommit(d); }
+async function drwText(v, cb) { let bx = null; const r = await dialog('文字註記', `<div class="field"><input id="drwTx" maxlength="60" value="${esc(v)}" placeholder="輸入要標在圖上的文字"></div>`, [['', '取消'], ['ok', '確定', 'primary']],
+  (box) => { bx = box; const i = $('#drwTx', box); setTimeout(() => i.focus(), 30); i.onkeydown = (e) => { if (e.key === 'Enter') { const b = box.closest('.modal').querySelector('[data-v="ok"]'); if (b) b.click(); } }; });
+  cb(r === 'ok' && bx ? $('#drwTx', bx).value.trim() : ''); }
+function drwAct(it, a) { if (!it) return;
+  if (a === 'del') { drwSnap(); DRW.items = DRW.items.filter((x) => x !== it); if (DRW.sel === it.id) DRW.sel = null; }
+  else if (a === 'lk') { drwSnap(); it.lk = !it.lk; } else if (a === 'hd') { drwSnap(); it.hd = !it.hd; }
+  else if (a === 'dup') { const m = DRW.wrap && DRW.wrap._map; if (!m) return; if (DRW.items.length >= DRW_MAX) return toast('每檔最多 ' + DRW_MAX + ' 件畫線'); drwSnap(); const c = JSON.parse(JSON.stringify(it)); c.id = Date.now().toString(36) + 'c'; c.lk = false; c.pts = drwToPts(c, drwP(it, m).map((q) => ({ i: q.i + 3, p: q.p })), m); DRW.items.push(c); DRW.sel = c.id; }
+  else if (a === 'edit') return drwText(it.txt || '', (t) => { if (t) { drwSnap(); it.txt = t; drwChanged(); } });
+  drwChanged(); }
+// ── 介面：工具列（#drwBar）、屬性列、圖層
+const drwHint = () => { const t = DRW.tool, d = DRW.draft; return t === 'cursor' ? '點選畫線可拖曳端點或整條移動；空白處拖曳平移' : t === 'chan' && d && d.P.length === 3 ? '點一下決定通道寬度'
+  : d ? '點一下放置下一點（或按住拖曳）' : DRW_ONE.includes(t) ? '點一下放置' + DRW_T[t][0] : t === 'brush' ? '按住拖曳書寫' : '點兩下或按住拖曳畫' + DRW_T[t][0]; };
+function drwInject() {
+  if (document.getElementById('drwCss')) return; const el = document.createElement('style'); el.id = 'drwCss';
+  el.textContent = `.chart-wrap canvas.drw{position:absolute;left:0;top:0;width:100%;pointer-events:none}
+.drwb{display:flex;flex-direction:column;gap:6px;margin:0 0 8px}.drwb .tr{display:flex;gap:4px;align-items:center;overflow-x:auto;scrollbar-width:none;padding:1px 0}.drwb .tr::-webkit-scrollbar{display:none}
+.drwb .tb{flex:none;min-width:36px;height:34px;padding:0 6px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text2);display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:calc(12px * var(--fz, 1));white-space:nowrap}
+.drwb .tb.on{border-color:var(--primary);color:var(--primary);background:var(--card2)}.drwb .tb:disabled{opacity:.35}.drwb .tb.warn{color:var(--up)}
+.drwb svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.drwb .sep{flex:none;width:1px;height:22px;background:var(--border);margin:0 3px}.drwb .pr{background:var(--card2);border-radius:10px;padding:5px 6px}
+.drwb .sw{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--card2);box-shadow:0 0 0 1px var(--border);padding:0}.drwb .sw.on{box-shadow:0 0 0 2px var(--primary)}
+.drwb .ly{border:1px solid var(--border);border-radius:10px;max-height:220px;overflow-y:auto}.drwb .li{display:flex;align-items:center;gap:4px;padding:3px 6px 3px 10px;border-bottom:1px solid var(--grid);cursor:pointer}
+.drwb .li.on{background:var(--card2)}.drwb .li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.drwb .li .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.drwb .ib{width:32px;height:30px;border:0;background:none;border-radius:6px;color:var(--muted);display:grid;place-items:center;padding:0}.drwb .ib.off{opacity:.35}`;
+  document.head.appendChild(el);
+}
+function drwUi() {
+  const bar = $('#drwBar'), btn = $('#kdrw'), cv = DRW.wrap && DRW.wrap.querySelector('canvas');
+  if (btn) btn.classList.toggle('on', DRW.on); if (cv) cv.style.touchAction = DRW.on ? 'none' : '';
+  if (!bar) return; if (!DRW.on) { bar.innerHTML = ''; bar.className = ''; return; } drwInject(); bar.className = 'drwb';
+  const c = drwCfg(), it = drwSelItem(), tr0 = bar.querySelector('.tr'), sl = tr0 ? tr0.scrollLeft : 0;
+  if (DRW.intra) { bar.innerHTML = '<div class="small muted">當日走勢不支援畫線，請切換到日 K／週 K 區間。<button class="btn sm" data-da="close" style="margin-left:6px">關閉畫線</button></div>'; return; }
+  const tb = (k) => `<button class="tb ${DRW.tool === k ? 'on' : ''}" data-dt="${k}" title="${DRW_T[k][0]}" aria-label="${DRW_T[k][0]}">${drwSvg(DRW_T[k][1])}</button>`;
+  let h = `<div class="tr">${DRW_G.map((g) => g.map(tb).join('')).join('<span class="sep"></span>')}<span class="sep"></span>
+    <button class="tb ${c.mag ? 'on' : ''}" data-da="mag" title="端點吸附 K 棒開高低收">${drwSvg(DRW_IC.mag)}磁吸</button><button class="tb ${c.stay ? 'on' : ''}" data-da="stay" title="畫完繼續使用同一工具">連續</button>
+    <button class="tb" data-da="undo" title="復原（Ctrl+Z）" aria-label="復原" ${DRW.hist.length ? '' : 'disabled'}>${drwSvg(DRW_IC.undo)}</button><button class="tb" data-da="redo" title="重做（Ctrl+Y）" aria-label="重做" ${DRW.fut.length ? '' : 'disabled'}>${drwSvg(DRW_IC.redo)}</button>
+    <button class="tb ${DRW.hideAll ? 'on' : ''}" data-da="hide">${DRW.hideAll ? '顯示全部' : '隱藏全部'}</button><button class="tb ${DRW.lay ? 'on' : ''}" data-da="lay">${drwSvg(DRW_IC.lay)}圖層 ${DRW.items.length}</button>
+    <button class="tb warn" data-da="clear" ${DRW.items.length ? '' : 'disabled'}>清除</button><button class="tb" data-da="close" title="關閉畫線工具（畫線保留）">✕</button></div>`;
+  if (it) h += `<div class="tr pr"><span class="small muted" style="flex:none;margin:0 4px">${DRW_T[it.t][0]}</span>${DRW_COL.map((x) => `<button class="sw ${it.c === x ? 'on' : ''}" data-dc="${x}" style="background:${x}" aria-label="顏色"></button>`).join('')}<span class="sep"></span>
+    ${[1, 2, 3].map((w) => `<button class="tb ${it.w === w ? 'on' : ''}" data-dw="${w}">${it.t === 'text' ? ['小', '中', '大'][w - 1] : w + 'px'}</button>`).join('')}
+    ${it.t === 'text' ? '<button class="tb" data-dx="edit">編輯文字</button>' : ['實線', '虛線', '點線'].map((x, k) => `<button class="tb ${(it.s || 0) === k ? 'on' : ''}" data-ds="${k}">${x}</button>`).join('')}<span class="sep"></span>
+    <button class="tb" data-dx="dup">${drwSvg(DRW_IC.dup)}複製</button><button class="tb ${it.lk ? 'on' : ''}" data-dx="lk">${drwSvg(DRW_IC.lock)}${it.lk ? '已鎖定' : '鎖定'}</button><button class="tb warn" data-dx="del">${drwSvg(DRW_IC.del)}刪除</button></div>`;
+  if (DRW.lay) h += `<div class="ly">${DRW.items.length ? [...DRW.items].reverse().map((x) => `<div class="li ${x.id === DRW.sel ? 'on' : ''}" data-di="${esc(x.id)}"><span class="dot" style="background:${esc(x.c)}"></span><span class="nm small">${DRW_T[x.t][0]}${x.t === 'text' ? '：' + esc(x.txt || '') : x.t === 'hline' || x.t === 'hray' ? ' ' + fmtPx(x.pts[0].p) : ''}<span class="muted"> ${esc(x.pts[0].d.slice(2))}</span></span>`
+    + `<button class="ib ${x.hd ? 'off' : ''}" data-dl="hd" aria-label="顯示或隱藏">${drwSvg(DRW_IC.eye)}</button><button class="ib ${x.lk ? '' : 'off'}" data-dl="lk" aria-label="鎖定">${drwSvg(DRW_IC.lock)}</button><button class="ib" data-dl="del" aria-label="刪除">${drwSvg(DRW_IC.del)}</button></div>`).join('') : '<div class="small muted" style="padding:10px">還沒有畫線，從上方選一個工具開始。</div>'}</div>`;
+  h += `<div class="small muted">${esc(drwHint())}・畫線只存在這個瀏覽器・試算與標示僅供參考，不代表任何買賣建議</div>`;
+  bar.innerHTML = h; const tr1 = bar.querySelector('.tr'); if (tr1 && sl) tr1.scrollLeft = sl;
+}
+async function drwClick(e) {
+  const b = e.target.closest('button,[data-di]'); if (!b) return; const ds = b.dataset; const c = drwCfg();
+  if (ds.dt) { DRW.tool = ds.dt; DRW.draft = null; if (ds.dt !== 'cursor') DRW.sel = null; drwUi(); drwRender(DRW.wrap); return; }
+  if (ds.da) { const a = ds.da;
+    if (a === 'mag' || a === 'stay') { c[a] = !c[a]; savePref(); }
+    else if (a === 'undo') return drwUndo(); else if (a === 'redo') return drwRedo();
+    else if (a === 'hide') { DRW.hideAll = !DRW.hideAll; DRW.sel = null; } else if (a === 'lay') DRW.lay = !DRW.lay;
+    else if (a === 'clear') { if (await dialog('清除畫線', `<div>確定清除「${esc(D.name(DRW.sym))}」的全部 ${DRW.items.length} 件畫線？清除後可按復原找回（離開本頁前）。</div>`, [['', '取消'], ['ok', '清除', 'danger']]) !== 'ok') return; drwSnap(); DRW.items = []; DRW.sel = null; return drwChanged(); }
+    else if (a === 'close') return drwToggle(false);
+    drwUi(); drwRender(DRW.wrap); return; }
+  const it = drwSelItem();
+  if (it && (ds.dc || ds.dw || ds.ds)) { drwSnap(); if (ds.dc) it.c = ds.dc; if (ds.dw) it.w = +ds.dw; if (ds.ds) it.s = +ds.ds; c.def[it.t] = { c: it.c, w: it.w, s: it.s || 0 }; savePref(); return drwChanged(); }
+  if (it && ds.dx) return drwAct(it, ds.dx);
+  const row = e.target.closest('[data-di]'); if (row) { const x = DRW.items.find((z) => z.id === row.dataset.di); if (!x) return; const lb = e.target.closest('[data-dl]');
+    if (lb) return drwAct(x, lb.dataset.dl); DRW.sel = x.id; DRW.tool = 'cursor'; drwUi(); drwRender(DRW.wrap); }
+}
+function drwToggle(on) { if (on && !can('CHART')) return toast('畫線工具為會員功能（進階圖表）'); DRW.on = !!on; DRW.draft = null; DRW.drag = null; if (!on) { DRW.sel = null; DRW.lay = false; DRW.tool = 'cursor'; }
+  drwUi(); if (VIEWS.s && S.route === 's') VIEWS.s.chart(); }
+/** 個股主圖接上畫線：指標事件綁在主畫布（只綁一次）；拿下事件時阻止 chartZoom 的拖曳平移 */
+function drwBind(wrap) {
+  const cv = wrap && wrap.querySelector('canvas'); if (!cv || cv._drwB) return; cv._drwB = 1;
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const live = () => DRW.on && wrap._map && wrap._drwSym && wrap._drwSym === DRW.sym;
+  cv.addEventListener('pointerdown', (e) => {
+    if (!live() || e.button > 0) return; const G = drwGeo(wrap._map); const [x, y] = pos(e); if (x > G.PW || y > G.B) return;
+    const tol = e.pointerType === 'touch' ? 14 : 7; let take = false; DRW.wrap = wrap;
+    if (DRW.tool === 'cursor') {
+      const it = drwSelItem(); const h = it && !it.lk && !it.hd && !DRW.hideAll ? drwHitHandle(it, G, x, y, tol) : -1;
+      if (h >= 0) { DRW.drag = { k: 'h', it, h, moved: false }; take = true; }
+      else { const g = (wrap.querySelector('canvas.drw') || cv).getContext('2d'); const hit = [...DRW.items].reverse().find((z) => drwHit(z, G, x, y, tol, g));
+        if (hit) { DRW.sel = hit.id; if (!hit.lk) { take = true; DRW.drag = { k: 'mv', it: hit, a: { i: Math.round(G.IX(x)), p: G.PY(y) }, o: JSON.parse(JSON.stringify(hit.pts)), moved: false }; } drwUi(); }
+        else if (DRW.sel) { DRW.sel = null; drwUi(); } }
+    } else {
+      take = true; const a = drwAnchor(G, x, y);
+      if (DRW.draft) { DRW.draft.P[DRW.draft.P.length - 1] = a; DRW.drag = { k: 'dr2' }; }
+      else if (DRW_ONE.includes(DRW.tool)) DRW.drag = { k: 'one', a };
+      else { DRW.draft = drwNew(DRW.tool, a); if (DRW.tool === 'brush') DRW.draft.P = [a]; DRW.drag = { k: 'dr' }; }
+    }
+    if (take) { e.preventDefault(); e.stopImmediatePropagation(); wrap._drwBusy = true; DRW.down = [x, y]; try { cv.setPointerCapture(e.pointerId); } catch (er) {} }
+    drwRender(wrap);
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!live()) return; const m = wrap._map, G = drwGeo(m); const [x, y] = pos(e); const d = DRW.drag;
+    if (d) { e.preventDefault();
+      if (d.k === 'h') { if (!d.moved) { drwSnap(); d.moved = true; } const P = drwP(d.it, m); P[d.h] = drwAnchor(G, x, y); if (d.it.t === 'rr') drwRrFix(P, d.h); d.it.pts = drwToPts(d.it, P, m); }
+      else if (d.k === 'mv') { if (!d.moved) { if (Math.hypot(x - DRW.down[0], y - DRW.down[1]) < 3) return; drwSnap(); d.moved = true; }
+        const di = Math.round(G.IX(x)) - d.a.i, dp = G.PY(y) - d.a.p; d.it.pts = drwToPts(d.it, d.o.map((q) => ({ i: drwIdx(m, q.d) + (q.o || 0) + di, p: q.p + dp })), m); }
+      else if (DRW.draft && (d.k === 'dr' || d.k === 'dr2')) { const df = DRW.draft;
+        if (df.t === 'brush') { const l = df.P[df.P.length - 1]; if (Math.hypot(G.X(l.i) - x, G.Y(l.p) - y) > 3 && df.P.length < 600) df.P.push({ i: G.IX(x), p: G.PY(y) }); } else df.P[df.P.length - 1] = drwAnchor(G, x, y); }
+      drwRender(wrap); return; }
+    if (DRW.draft && DRW.draft.t !== 'brush' && e.pointerType !== 'touch') { DRW.draft.P[DRW.draft.P.length - 1] = drwAnchor(G, x, y); drwRender(wrap); }
+  });
+  const up = (e) => {
+    const d = DRW.drag; DRW.drag = null; wrap._drwBusy = false; if (!d || !live()) return; const [x, y] = pos(e); const moved = DRW.down && Math.hypot(x - DRW.down[0], y - DRW.down[1]) > 6;
+    if (d.k === 'one') { const it = drwNew(DRW.tool, d.a); if (it.t === 'text') return drwText('', (t) => { if (t) { it.txt = t; drwCommit(it); } }); return drwCommit(it); }
+    if (d.k === 'dr') { const df = DRW.draft; if (df && df.t === 'brush') { if (df.P.length > 1) return drwCommit(df); DRW.draft = null; } else if (moved) drwFinish(); drwUi(); drwRender(wrap); return; }
+    if (d.k === 'dr2') { drwFinish(); drwUi(); drwRender(wrap); return; }
+    if (d.moved) drwChanged();
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  if (!DRW.keys) { DRW.keys = 1; document.addEventListener('keydown', (e) => {
+    if (!DRW.on || S.route !== 's' || document.querySelector('.modal-bg') || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) drwRedo(); else drwUndo(); }
+    else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); drwRedo(); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { const it = drwSelItem(); if (it) { e.preventDefault(); drwAct(it, 'del'); } }
+    else if (e.key === 'Escape') { if (DRW.draft) DRW.draft = null; else if (DRW.tool !== 'cursor') DRW.tool = 'cursor'; else DRW.sel = null; drwUi(); drwRender(DRW.wrap); } }); }
+}
 /** 三關價（與「進階分析」同公式：前一交易日高低）；回傳畫在圖上的參考線 */
 function keyLevelsOf(b, sym) {
   if (!b || b.length < 2) return null; const us = isUs(sym); const etf = D.isEtf(sym);
@@ -1289,7 +1543,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"50c8444","at":"2026-12-08 21:31"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"6cdd9da","at":"2026-12-09 01:14"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2566,9 +2820,9 @@ VIEWS.s = {
       ${(S.pref.stabL || {}).pos === 'top' ? stabBar(this) : ''}
       <div class="card" style="margin-top:12px"><div class="row wrap" style="margin-bottom:8px"><div class="seg" id="rg" style="flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none">${Object.keys(RANGES).map((k) => `<button data-r="${k}" class="${S.pref.range === k ? 'on' : ''}" style="white-space:nowrap;flex:none;padding:6px 10px">${RANGE_N[k]}</button>`).join('')}<button data-r="C" class="${S.pref.range === 'C' ? 'on' : ''}" title="自訂區間" style="white-space:nowrap;flex:none;padding:6px 10px">${S.pref.rcDays ? '自訂 ' + rcLabel(S.pref.rcDays) : '自訂…'}</button></div>
         <div class="seg" id="ctp">${CTYPES.map(([k, n]) => `<button data-ct="${k}" class="${(S.pref.ctype || 'candle') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-        <span class="sp"></span><button class="btn sm ${S.pref.boll ? 'primary' : ''}" id="boll">布林通道</button><a class="btn sm" href="#/compare/${sym}">比較</a><span class="seg" id="kopt"><button id="kpat" class="${S.pref.kpat !== false ? 'on' : ''}" title="在 K 線上標示型態">型態</button><button id="kavg" class="${S.pref.kavg !== false ? 'on' : ''}" title="顯示我的持股均價線">均價</button><button id="kxh" class="${S.pref.xh !== false ? 'on' : ''}" title="顯示十字線（價格與日期）">十字</button><button id="kma" title="設定均線週期">均線</button><button id="kfs" title="全螢幕">⛶</button><button id="kpng" title="下載圖表圖片">⤓</button></span><span class="seg" id="zm" title="滑鼠滾輪縮放、拖曳平移、雙擊還原"><button data-z="0.7">＋</button><button data-z="1.4">－</button><button data-z="0">還原</button></span>
+        <span class="sp"></span><button class="btn sm ${S.pref.boll ? 'primary' : ''}" id="boll">布林通道</button><a class="btn sm" href="#/compare/${sym}">比較</a><span class="seg" id="kopt"><button id="kpat" class="${S.pref.kpat !== false ? 'on' : ''}" title="在 K 線上標示型態">型態</button><button id="kavg" class="${S.pref.kavg !== false ? 'on' : ''}" title="顯示我的持股均價線">均價</button><button id="kxh" class="${S.pref.xh !== false ? 'on' : ''}" title="顯示十字線（價格與日期）">十字</button><button id="kma" title="設定均線週期">均線</button><button id="kdrw" class="${DRW.on ? 'on' : ''}" title="畫線工具（趨勢線、水平線、通道、斐波那契、測量…）">✎ 畫線</button><button id="kfs" title="全螢幕">⛶</button><button id="kpng" title="下載圖表圖片">⤓</button></span><span class="seg" id="zm" title="滑鼠滾輪縮放、拖曳平移、雙擊還原"><button data-z="0.7">＋</button><button data-z="1.4">－</button><button data-z="0">還原</button></span>
         <div class="seg" id="sb">${['KD', 'RSI', 'MACD'].map((k) => `<button data-s="${k}" class="${S.pref.sub === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
-        <div class="chart-wrap"><canvas></canvas><div class="chart-tip"></div></div><div class="row between small muted" style="margin-top:4px"><span id="cmsg"></span><span class="zinfo"></span><span class="d-only">滾輪縮放 · 拖曳平移 · 雙擊還原</span></div></div>
+        <div id="drwBar"></div><div class="chart-wrap"><canvas></canvas><div class="chart-tip"></div></div><div class="row between small muted" style="margin-top:4px"><span id="cmsg"></span><span class="zinfo"></span><span class="d-only">滾輪縮放 · 拖曳平移 · 雙擊還原</span></div></div>
       <div id="kfxC" style="margin-top:12px"></div>
       ${(S.pref.stabL || {}).pos === 'top' ? '' : stabBar(this)}
       <div id="si" class="grid g2 stack" style="margin-top:12px"></div>`;
@@ -2601,8 +2855,9 @@ VIEWS.s = {
       if (v !== 'ok' || !mb) return; const arr = Array.from(new Set($('#maIn', mb).value.split(/[,，\s]+/).map((x) => parseInt(x, 10)).filter((x) => x >= 2 && x <= 400))).slice(0, 4);
       if (!arr.length) return toast('請輸入 2～400 之間的天數'); S.pref.mas = arr; savePref(); this.chart(); };
     $('#kfs').onclick = () => { const card = $('.chart-wrap').closest('.card'); if (document.fullscreenElement) document.exitFullscreen(); else if (card.requestFullscreen) card.requestFullscreen().catch(() => toast('瀏覽器不支援全螢幕')); };
-    $('#kpng').onclick = () => { const cv = $('.chart-wrap canvas'); const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const g = c2.getContext('2d'); g.fillStyle = css('--card') || '#fff'; g.fillRect(0, 0, c2.width, c2.height); g.drawImage(cv, 0, 0);
+    $('#kpng').onclick = () => { const cv = $('.chart-wrap canvas'); const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const g = c2.getContext('2d'); g.fillStyle = css('--card') || '#fff'; g.fillRect(0, 0, c2.width, c2.height); g.drawImage(cv, 0, 0); const dw = $('.chart-wrap canvas.drw'); if (dw && dw.width === cv.width) g.drawImage(dw, 0, 0);
       const a = document.createElement('a'); a.href = c2.toDataURL('image/png'); a.download = sym + '-' + ymd().replace(/\//g, '') + '.png'; a.click(); };
+    $('#kdrw').onclick = () => drwToggle(!DRW.on); $('#drwBar').onclick = drwClick;
     this._fs = () => setTimeout(() => this.chart(), 60); document.addEventListener('fullscreenchange', this._fs);
     $$('[data-st]').forEach((b) => b.onclick = () => { this._tab = b.dataset.st; S.pref.stab = b.dataset.st; savePref(); $$('[data-st]').forEach((x) => x.classList.toggle('on', x === b)); this.info(); });
     $('#stabE').onclick = () => stabEditor();
@@ -2612,10 +2867,12 @@ VIEWS.s = {
     this.chart(); this.info(); this.tags(); kfxMount($('#kfxC'), sym);
     this._rs = () => this.chart(); window.addEventListener('resize', this._rs);
   },
-  leave() { if (this._io) { this._io.disconnect(); this._io = null; } window.removeEventListener('resize', this._rs); document.removeEventListener('fullscreenchange', this._fs); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
+  leave() { DRW.on = false; DRW.draft = null; DRW.drag = null; DRW.sel = null; DRW.lay = false; DRW.tool = 'cursor'; DRW.wrap = null; if (this._io) { this._io.disconnect(); this._io = null; } window.removeEventListener('resize', this._rs); document.removeEventListener('fullscreenchange', this._fs); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
   async chart() {
     const sym = this.sym; const [range, count, iv] = rangeOf(S.pref.range); const ctype = S.pref.ctype || 'candle';
     $('#sb').style.visibility = range === '1d' ? 'hidden' : '';
+    // 畫線工具（進階圖表會員）：先清掉疊層，日／週 K 畫好後由 drawChart 重畫
+    { const w = $('.chart-wrap'); DRW.intra = range === '1d'; if (w) { w._drwSym = can('CHART') ? sym : null; if (w._drwSym && DRW.sym !== sym) drwLoad(sym); DRW.wrap = w; drwBind(w); w._map = null; drwRender(w); } if (!can('CHART')) DRW.on = false; drwUi(); }
     if (range === '1d') {
       $('#cmsg').textContent = '載入當日走勢…';
       const bars5 = ctype === 'candle' || ctype === 'ohlc'; const us = isUs(sym) && !/^\^|=|-USD$/.test(sym); const ext = us && S.pref.usExt !== false;
@@ -2664,7 +2921,7 @@ VIEWS.s = {
     }
     $('#cmsg').innerHTML = can('CHART') ? '' : '🔒 KD／RSI／MACD 副圖為會員功能（進階圖表）。<a href="#/member">查看方案 ›</a>';
     const hh = holdings().find((x) => x.symbol === sym); const fsEl = document.fullscreenElement;
-    drawChart($('.chart-wrap'), all, { key: sym + range + (iv || '') + count, count: count || all.length, type: ctype, weekly: iv === '1wk', sub: can('CHART') ? S.pref.sub : null, boll: can('CHART') && S.pref.boll, mas: S.pref.mas, pats: S.pref.kpat !== false && can('KLINE'), avg: S.pref.kavg !== false && hh ? hh.avgCost : null, H: fsEl && fsEl.contains($('.chart-wrap')) ? Math.max(400, window.innerHeight - 150) : null });
+    drawChart($('.chart-wrap'), all, { key: sym + range + (iv || '') + count, count: count || all.length, type: ctype, weekly: iv === '1wk', sub: can('CHART') ? S.pref.sub : null, boll: can('CHART') && S.pref.boll, mas: S.pref.mas, pats: S.pref.kpat !== false && can('KLINE'), avg: S.pref.kavg !== false && hh ? hh.avgCost : null, drwSpace: DRW.on && can('CHART') ? 8 : 0, H: fsEl && fsEl.contains($('.chart-wrap')) ? Math.max(400, window.innerHeight - 150) : null });
     if (iv === '1wk') $('#cmsg').textContent = '週 K（' + all[0].d + ' 起）'; else if (S.pref.range === 'C') $('#cmsg').textContent = '自訂區間：近 ' + rcLabel(S.pref.rcDays || 365);
     if (iv !== '1wk') { this.bars = all; this.signals(); this.pro(); }
   },
