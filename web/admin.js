@@ -68,7 +68,7 @@ async function logout(msg) {
 
 // ───────── 主畫面 ─────────
 /** 網頁版本（發布時由 .github/public/sync.sh 填入） */
-const WEB_VER = /*WEBVER*/{"v":"","sha":"70943bc","at":"2026-12-08 20:52"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"50c8444","at":"2026-12-08 21:31"};
 const verText = () => (WEB_VER ? (WEB_VER.v ? (/^v/i.test(WEB_VER.v) ? WEB_VER.v : 'v' + WEB_VER.v) + ' · ' : '') + WEB_VER.sha + (WEB_VER.at ? ' · ' + WEB_VER.at : '') : '開發版');
 const TABS = [['home', '總覽'], ['req', '申請'], ['trade', '交易'], ['msg', '訊息'], ['mem', '會員'], ['pol', '政策'], ['tier', '會員等級'], ['rel', '發布'], ['line', 'LINE'], ['forum', '討論區'], ['job', '工作紀錄']];
 /** 功能位元（與 App License.Feature 順序相同，不可調整） */
@@ -469,7 +469,7 @@ const lineSetup = {
   bind() {},
 };
 
-const RC_NAMES = ['經典盤後', '六格數據磚', '漲跌分布圖', '類股強弱', '三大法人', '看漲／看跌名單', '報紙頭條', '多空溫度計', 'ETF 專刊', '收盤＋明日行事曆', '外資買賣超前十', '投信買賣超前十'];
+const RC_NAMES = ['經典盤後', '六格數據磚', '漲跌分布圖', '類股強弱', '三大法人', '看漲／看跌名單', '報紙頭條', '多空溫度計', 'ETF 專刊', '收盤＋明日行事曆', '外資買賣超前十', '投信買賣超前十', '三大法人買賣超'];
 // 每日圖卡清單（App ReportCardPlan：R 今日輪替、0～11 樣式、L 報表長圖；LINE 一次最多 5 則，文字算 1 則）
 function rbCardList(rb) {
   S.lineRb = rb;
@@ -484,7 +484,8 @@ function rbCardList(rb) {
       return `<div class="row" data-rck="${t}" style="gap:8px;padding:5px 2px;cursor:${dis ? 'not-allowed' : 'pointer'};opacity:${dis ? .45 : 1}">
         <span style="display:inline-flex;width:22px;height:22px;border-radius:6px;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:${on ? 'var(--primary,#5b7cff)' : 'var(--line,#334)'};color:#fff">${on ? k + 1 : ''}</span>
         <span style="flex:1;${on ? 'font-weight:700' : ''}">${esc(nm(t))}</span>${on && k > 0 ? `<button class="btn sm" data-rcu="${t}">↑</button>` : ''}</div>`; }).join('')}</div>
-    <div class="small muted">法人資料尚未公布時外資／投信前十大自動略過；「今日輪替」與已勾選的同款只發一次。預覽與分享請在管理員版 App：會員 › LINE › 群發。</div>`;
+    <div class="field" style="margin-top:6px"><label>13 三大法人買賣超：每家列幾名</label><select data-r3n>${[5, 10].map((n) => `<option value="${n}" ${(rb.i3n || 5) === n ? 'selected' : ''}>前 ${n} 名${n === 10 ? '（加長版）' : '（單張 4:5）'}</option>`).join('')}</select></div>
+    <div class="small muted">法人資料尚未公布時法人圖卡自動略過；「今日輪替」與已勾選的同款只發一次。預覽與分享請在管理員版 App：會員 › LINE › 群發。</div>`;
 }
 // ── ② 群發：每日盤後報表定時群發、群發訊息（文字／按鈕卡片、排程）、排程中、傳送紀錄 ──
 const lineBroadcast = {
@@ -550,6 +551,7 @@ const lineBroadcast = {
       e.stopPropagation(); const l = rcl().slice(); const k = l.indexOf(b.dataset.rcu);
       if (k > 0) { l.splice(k - 1, 0, l.splice(k, 1)[0]); lineJob('rbCard', { list: l.join(',') }); }
     });
+    const r3n = $('[data-r3n]', v); if (r3n) r3n.onchange = (e) => lineJob('rbCard', { i3n: Number(e.target.value) });
     const rct = $('[data-rct]', v); if (rct) rct.onchange = (e) => lineJob('rbCard', { text: e.target.checked });
     $('#rbp').onclick = () => lineJob('rbPreview', {}, { show: true });
     $('#rbme').onclick = () => lineJob('rbMe');
