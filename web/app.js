@@ -1289,7 +1289,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.483","sha":"92469e0","at":"2026-12-08 12:11"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"b2a37aa","at":"2026-12-08 14:10"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -6975,15 +6975,17 @@ function applyWall() { applyLook(); }
 function applyLook() {
   const p = S.pref, el = document.documentElement;
   el.dataset.color = p.color === 'us' ? 'us' : 'tw';
-  const dark = p.theme === 'light' ? false : p.theme === 'dark' ? true : !(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
+  const soft = p.theme === 'soft';
+  const dark = (p.theme === 'light' || soft) ? false : p.theme === 'dark' ? true : !(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
   el.dataset.theme = dark ? 'dark' : 'light';
+  if (soft) el.dataset.skin = 'soft'; else delete el.dataset.skin;
   el.style.fontSize = ({ s: '14px', m: '15px', l: '16.5px', xl: '18px' })[p.font || 'm'];
   el._typo = ''; typoApply(el, typoAll(), TYPO_KEYS.all);
   el.style.setProperty('--maxw', ({ std: '1280px', wide: '1600px', full: '100%' })[p.width || 'std']);
   el.style.setProperty('--wall-w', (p.wallW || 220) + 'px');
   el.dataset.side = p.sideMini ? 'mini' : 'full';
   el.dataset.density = p.dense ? 'compact' : 'normal';
-  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = dark ? '#0f1420' : '#f5f7fb';
+  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = soft ? '#ece9fb' : dark ? '#0f1420' : '#f5f7fb';
 }
 if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (!S.pref.theme || S.pref.theme === 'auto') { applyLook(); if (cur) cur.fill(); } });
 const WALL_ITEMS = [['spark', '走勢小圖'], ['vol', '成交量與高低'], ['hold', '持股股數與損益'], ['mkt', '市場標籤']];
@@ -6995,7 +6997,7 @@ VIEWS.settings = {
     const ov = ovLayout(); const hh = new Set(p.holdHide || HOLD_DEFAULT_HIDE); const wh = new Set(p.wallHide || []);
     return head('設定') + `<div class="grid g2 stack">
       <div class="card"><h2>外觀</h2>
-        <div class="field"><label>主題</label><div class="seg">${opt('theme', 'auto', '跟隨系統', 'auto')}${opt('theme', 'dark', '深色')}${opt('theme', 'light', '淺色')}</div></div>
+        <div class="field"><label>主題</label><div class="seg">${opt('theme', 'auto', '跟隨系統', 'auto')}${opt('theme', 'dark', '深色')}${opt('theme', 'light', '淺色')}${opt('theme', 'soft', '柔光紫晶')}</div></div>
         <div class="field"><label>字級</label><div class="seg">${opt('font', 's', '小')}${opt('font', 'm', '標準', 'm')}${opt('font', 'l', '大')}${opt('font', 'xl', '特大')}</div></div>
         <div class="field"><label>內容寬度（電腦）</label><div class="seg">${opt('width', 'std', '標準', 'std')}${opt('width', 'wide', '加寬')}${opt('width', 'full', '滿版')}</div></div>
         <div class="field"><label>版面密度</label><div class="seg">${opt('dense', '', '舒適', '')}${opt('dense', '1', '緊湊')}</div></div>

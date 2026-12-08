@@ -391,3 +391,37 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); o
 .wx-e .wxe3 { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .wx-e .wxe3 .wxv { width: 100%; }
 @media (max-width: 560px) { .wx .wxp { font-size: calc(24px * var(--fz, 1)); } .wx-b .wxp { font-size: calc(21px * var(--fz, 1)); } .wx-e .wxe2 .wxp { font-size: calc(19px * var(--fz, 1)); } .wt.wx-e { padding: 8px 10px; gap: 6px; } }
+
+/* 佈景主題「柔光紫晶」（S.pref.theme='soft'：data-theme=light＋data-skin=soft）：淡紫藍漸層底、白色半透明卡片、膠囊按鈕、柔和陰影、單一紫色主色 */
+:root[data-skin="soft"] {
+  --bg: #eeecfa; --card: rgba(255, 255, 255, .78); --card2: #f3f1fd; --border: #e2def5; --text: #2a2650; --text2: #4a4672; --muted: #7d7a9c;
+  --primary: #7568e0; --grid: #e9e6f7; --side: rgba(255, 255, 255, .7); --tip: rgba(255, 255, 255, .94); --flat: #8a87a6; --radius: 20px;
+}
+:root[data-skin="soft"] body { background: linear-gradient(160deg, #f4f2fd 0%, #e9e7fa 45%, #e4ecfb 100%) fixed; }
+:root[data-skin="soft"] .card, :root[data-skin="soft"] .tk, :root[data-skin="soft"] .limitbar, :root[data-skin="soft"] .modal {
+  background: var(--card); border: 1px solid rgba(255, 255, 255, .9); box-shadow: 0 8px 24px rgba(117, 104, 224, .10), 0 1px 2px rgba(42, 38, 80, .05);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+:root[data-skin="soft"] .modal { background: #fbfaff; }
+:root[data-skin="soft"] .tile { background: #fff; border-radius: 16px; box-shadow: 0 2px 10px rgba(117, 104, 224, .08); }
+:root[data-skin="soft"] .tile .v:not(.up):not(.down):not(.flat), :root[data-skin="soft"] .big:not(.up):not(.down):not(.flat) { color: #3d3580; }
+:root[data-skin="soft"] .btn { border-radius: 999px; border-color: transparent; background: #fff; box-shadow: 0 3px 10px rgba(117, 104, 224, .14), inset 0 -2px 0 rgba(117, 104, 224, .10); }
+:root[data-skin="soft"] .btn:hover { border-color: transparent; box-shadow: 0 5px 14px rgba(117, 104, 224, .22), inset 0 -2px 0 rgba(117, 104, 224, .12); }
+:root[data-skin="soft"] .btn.primary { background: linear-gradient(180deg, #9a8ff0, #7568e0); color: #fff; box-shadow: 0 6px 16px rgba(117, 104, 224, .35), inset 0 1px 0 rgba(255, 255, 255, .35); }
+:root[data-skin="soft"] .btn.danger { background: #fff1f2; color: #e0446a; }
+:root[data-skin="soft"] .chip { border-color: transparent; background: rgba(255, 255, 255, .85); box-shadow: 0 2px 8px rgba(117, 104, 224, .10); }
+:root[data-skin="soft"] .chip.on { background: linear-gradient(180deg, #8e82ee, #6c5fd8); color: #fff; border-color: transparent; box-shadow: 0 4px 12px rgba(117, 104, 224, .35); }
+:root[data-skin="soft"] .seg { border-radius: 999px; background: rgba(255, 255, 255, .7); border-color: transparent; box-shadow: inset 0 1px 3px rgba(117, 104, 224, .12); }
+:root[data-skin="soft"] .seg button { border-radius: 999px; }
+:root[data-skin="soft"] .seg button.on { background: #fff; color: var(--primary); box-shadow: 0 2px 8px rgba(117, 104, 224, .2); }
+:root[data-skin="soft"] input, :root[data-skin="soft"] select, :root[data-skin="soft"] textarea { background: #fff; border-color: #e6e3f6; border-radius: 12px; box-shadow: inset 0 1px 2px rgba(42, 38, 80, .04); }
+:root[data-skin="soft"] input[type="checkbox"], :root[data-skin="soft"] input[type="radio"] { accent-color: var(--primary); box-shadow: none; }
+:root[data-skin="soft"] .side { border-right: 1px solid rgba(255, 255, 255, .9); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+:root[data-skin="soft"] .nav a { border-radius: 14px; }
+:root[data-skin="soft"] .nav a.on { background: #fff; color: var(--primary); box-shadow: 0 3px 10px rgba(117, 104, 224, .16); }
+:root[data-skin="soft"] .bottom { background: rgba(255, 255, 255, .82); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top-color: rgba(255, 255, 255, .9); }
+:root[data-skin="soft"] .logo { background: linear-gradient(145deg, #9a8ff0, #6c5fd8); box-shadow: 0 4px 12px rgba(117, 104, 224, .35); }
+:root[data-skin="soft"] .list .it { border-bottom-color: #efedf9; }
+:root[data-skin="soft"] .list .it:hover { background: rgba(117, 104, 224, .06); }
+:root[data-skin="soft"] .modal-bg { background: rgba(42, 38, 80, .35); }
+:root[data-skin="soft"] .wt .hd .cd { color: var(--primary); }
