@@ -1548,7 +1548,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"e3d7a1f","at":"2026-12-10 00:49"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"c8b6f3e","at":"2026-12-10 00:53"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -9690,7 +9690,9 @@ async function demoKeys() {
   put('quotes', JSON.stringify(all.map(([s, n, etf]) => ({ s, n, m: isUs(s) ? 'US' : 'TW', etf: !!etf }))));
   put('accounts', JSON.stringify([{ id: 1, n: '示範證券', m: 'TW', d: 0.28, min: 20, r: 0.001, umin: 0 }, { id: 2, n: '示範複委託', m: 'US', d: 1, min: 0, r: 0.001, umin: 0 }]));
   put('trades', JSON.stringify(trades)); put('cashFlows', '[]');
-  put('baseCash', 1000000); put('baseYear', 2026); put('starred', '2330,NVDA,0050');
+  // 期初現金＝買進總額＋約 80 萬餘額，讓示範畫面的現金為正
+  const spend = trades.reduce((a, t) => a + (isUs(t.s) ? t.n * t.p * t.x : gross(t.s, t.n, t.p)) + (isUs(t.s) ? t.fee * t.x : t.fee), 0);
+  put('baseCash', Math.ceil((spend + 800000) / 10000) * 10000); put('baseYear', 2026); put('starred', '2330,NVDA,0050');
   return k;
 }
 /** 進入展示模式：不登入、不同步，離開（登出或重新整理）即回到原狀 */
