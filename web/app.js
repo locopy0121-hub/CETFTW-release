@@ -8,11 +8,14 @@ const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DEV = /[?&]dev\b/.test(location.search);
 const MOCK = /[?&]mock\b/.test(location.search) && /^(localhost|127\.)/.test(location.hostname);
+/** 展示模式（只在 /web?dev：登入頁連點藍底「台」字五下進入）：示範資料、免登入、不連會員伺服器、不寫入這個瀏覽器的帳號資料 */
+let DEMO = false;
+const DEMO_KEEP = /^(keys|dirty|rev|session|no|lmode|aik|aic|aikNo|cdir|pref|prefHist)$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const store = {
   get(k, d) { try { const v = localStorage.getItem('cetf_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('cetf_' + k, JSON.stringify(v)); } catch (e) {} },
-  del(k) { try { localStorage.removeItem('cetf_' + k); } catch (e) {} },
+  set(k, v) { if (DEMO && DEMO_KEEP.test(k)) return; try { localStorage.setItem('cetf_' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { if (DEMO && DEMO_KEEP.test(k)) return; try { localStorage.removeItem('cetf_' + k); } catch (e) {} },
 };
 
 function fmt(v, d = 2) {
@@ -47,6 +50,7 @@ function toast(msg, ms = 2600) {
 
 // ───────── 伺服器 ─────────
 async function api(a, payload = {}) {
+  if (DEMO) throw new Error('展示模式不連線會員伺服器');
   const r = await fetch('/api/m', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ a, payload: JSON.stringify(payload) }) });
   const j = await r.json().catch(() => ({ ok: false, err: '伺服器回應格式錯誤' }));
   if (!j.ok) { const e = new Error(j.err || '伺服器錯誤'); e.data = j; throw e; }
@@ -172,6 +176,7 @@ function upgradeV1(m) {
 function codeFeatures(c) { return c.issued < V2_DAY && c.tier === 0 ? upgradeV1(c.features) : c.features; }
 function member() {
   const p = S.policy, today = dayNum();
+  if (DEMO) return { status: 'OPEN', features: ALL, name: '展示模式', desc: '展示模式（示範資料）', color: TRIAL_COLOR };
   if (!PUB) return { status: 'OPEN', features: ALL, name: '全開放', desc: '授權系統未啟用', color: TRIAL_COLOR };
   const c = S.code;
   const tierOf = (c) => { const f = codeFeatures(c); return p.tiers.find((t) => t.id && t.id === c.tier) || (c.tier === 0 ? p.tiers.find((t) => t.features === f && (t.days <= 0) === (c.expiry === 0xFFFF)) || p.tiers.find((t) => t.features === f) : null); };
@@ -414,7 +419,7 @@ async function syncNow() {
   catch (e) { S.syncMsg = '同步失敗：' + e.message; renderSync(); }
 }
 async function push(force = false) {
-  if (!S.session || S.syncing) return;
+  if (!S.session || S.syncing || DEMO) return;
   if (phoneMaster()) { S.dirty = false; store.set('dirty', false); return; }
   S.syncing = true; renderSync();
   try {
@@ -426,7 +431,7 @@ async function push(force = false) {
   finally { S.syncing = false; renderSync(); }
 }
 async function pull(force = false) {
-  if (!S.session) return;
+  if (!S.session || DEMO) return;
   const r = await api('dataGet', force ? { session: S.session } : { session: S.session, since: S.rev });
   if (r.kicked) return kicked();
   if (r.same) { S.lastSync = Date.now(); S.syncMsg = '已是最新'; renderSync(); return; }
@@ -1543,7 +1548,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"6cdd9da","at":"2026-12-09 01:14"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"e3d7a1f","at":"2026-12-10 00:49"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -9660,6 +9665,52 @@ function loginView(msg, mode) {
   if ($('#agree')) $('#agree').onchange = (e) => { store.set('agree', e.target.checked); showBtn(); };
   if ($('#qrBtn')) $('#qrBtn').onclick = () => qrLogin();
   showBtn();
+  // 展示模式入口：只在 /web?dev，藍底「台」字 3 秒內連點五下
+  const lg = $('.login .logo');
+  if (DEV && lg) { let n = 0, t0 = 0; lg.style.cursor = 'pointer'; lg.style.userSelect = 'none';
+    lg.onclick = () => { const now = Date.now(); if (now - t0 > 3000) { n = 0; t0 = now; } if (++n >= 5) { n = 0; demoEnter(); } }; }
+}
+/** 展示模式示範資料（與 App 相同的偏好鍵格式）；成本依目前報價推一個示範值，只存在記憶體 */
+async function demoKeys() {
+  const tw = [['0050', '元大台灣50', 1, 3000, 0.92], ['2330', '台積電', 0, 200, 0.85], ['0056', '元大高股息', 1, 5000, 1.03], ['00878', '國泰永續高股息', 1, 8000, 0.97],
+    ['2317', '鴻海', 0, 1000, 1.06], ['2454', '聯發科', 0, 100, 0.94], ['00919', '群益台灣精選高息', 1, 6000, 1.01]];
+  const us = [['NVDA', 'NVIDIA', 0, 30, 0.88], ['AAPL', 'Apple', 0, 20, 0.95], ['MSFT', 'Microsoft', 0, 10, 1.02], ['QQQ', 'Invesco QQQ', 1, 15, 0.93]];
+  const all = tw.concat(us); const syms = all.map((x) => x[0]);
+  try { await Promise.race([refreshQuotes(syms), sleep(6000)]); } catch (e) {}
+  const fx = usdTwd();
+  let id = 0; const trades = [];
+  all.forEach(([s, n, etf, sh, f], i) => {
+    const us1 = isUs(s); const last = (S.q[s] && S.q[s].price) || (us1 ? 150 : 100); const p = Math.round(last * f * 100) / 100;
+    const amt = us1 ? sh * p : gross(s, sh, p);
+    trades.push({ id: ++id, t: 'BUY', s, d: '2026/' + String(3 + (i % 8)).padStart(2, '0') + '/' + String(5 + i).padStart(2, '0'), n: sh, p, x: us1 ? fx : 1,
+      fee: us1 ? Math.round(amt * 0.001 * 100) / 100 : twFee(amt, 0.28), tax: 0, note: '示範資料', acc: us1 ? 2 : 1, o: '', att: [], tags: [] });
+  });
+  const k = {};
+  const put = (key, v) => { k[key] = { t: typeof v === 'string' ? 's' : 'f', v }; };
+  put('quotes', JSON.stringify(all.map(([s, n, etf]) => ({ s, n, m: isUs(s) ? 'US' : 'TW', etf: !!etf }))));
+  put('accounts', JSON.stringify([{ id: 1, n: '示範證券', m: 'TW', d: 0.28, min: 20, r: 0.001, umin: 0 }, { id: 2, n: '示範複委託', m: 'US', d: 1, min: 0, r: 0.001, umin: 0 }]));
+  put('trades', JSON.stringify(trades)); put('cashFlows', '[]');
+  put('baseCash', 1000000); put('baseYear', 2026); put('starred', '2330,NVDA,0050');
+  return k;
+}
+/** 進入展示模式：不登入、不同步，離開（登出或重新整理）即回到原狀 */
+async function demoEnter() {
+  if (DEMO) return;
+  DEMO = true; S.session = 'demo'; S.rev = 0; S.dirty = false;
+  S.me = { registered: true, no: 'DEMO', name: '展示模式', nick: '展示模式', email: '', contact: 'demo', phone: false, trialStart: 0, refCount: 0 };
+  S.code = null; S.cloudDir = 'w2p'; S.syncMsg = '展示模式（示範資料，不同步）';
+  $('#app').innerHTML = '<div class="login"><div class="box"><div class="logo" style="margin:0 auto">台</div><h1>展示模式</h1><div class="text2" style="margin-top:10px">載入示範資料中…</div></div></div>';
+  S.keys = await demoKeys(); recalc();
+  shell();
+  const tag = document.createElement('div'); tag.id = 'demoTag';
+  tag.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:9999;background:#7C3AED;color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;box-shadow:0 4px 14px #0004;pointer-events:none';
+  tag.textContent = '展示模式 · 示範資料'; document.body.appendChild(tag);
+  loadDir().then(() => cur && cur.fill());
+  await route();
+  tick();
+  S.timers.push(setInterval(() => { if (Date.now() - (S.lastTick || 0) >= (mktOpen() ? (S.pref.refresh || 10) : 60) * 1000 - 500) tick(); }, 5000));
+  rtFastLoop();
+  toast('已進入展示模式：示範資料，不會同步或寫入你的帳號', 4000);
 }
 // 用相機掃到登入 QR Code 而開啟網頁時（網址帶 ?qr=）顯示提示，並把網址清乾淨
 const QR_HINT = /[?&]qr=/.test(location.search);
@@ -9805,6 +9856,7 @@ async function restoreModal(d) {
 }
 /** 登出：自動登出（逾時、其他瀏覽器登入、伺服器更新）一律保留這個瀏覽器的 API 金鑰；只有使用者勾選清除才刪除 */
 async function logout(msg, clearKeys) {
+  if (DEMO) { location.reload(); return; } // 離開展示模式：重新載入，回到這個瀏覽器原本的帳號狀態
   const ses = S.session;
   S.session = ''; store.del('session'); store.del('keys'); store.set('rev', 0); store.set('dirty', false); store.del('no');
   if (clearKeys) { store.del('aik'); store.del('aic'); store.del('aikNo'); }
