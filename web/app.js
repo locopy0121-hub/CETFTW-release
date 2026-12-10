@@ -1072,7 +1072,7 @@ function zoomState(wrap, key, def, n) {
 function drawChart(wrap, bars, opt) {
   wrap._redraw = () => drawChart(wrap, bars, opt);
   const cv = wrap.querySelector('canvas'); const tip = wrap.querySelector('.chart-tip');
-  const W = wrap.clientWidth; const subOn = !!opt.sub; const fsOn = !!(document.fullscreenElement && document.fullscreenElement.contains(wrap)); const hk = opt.hk || wrap.id || 'main';
+  const W = wrap.clientWidth; const subOn = !!opt.sub; const fsOn = !!((document.fullscreenElement && document.fullscreenElement.contains(wrap)) || wrap.closest('.tvw')); const hk = opt.hk || wrap.id || 'main';
   const H = Math.max(subOn ? 330 : 200, Math.round((opt.H || (subOn ? 460 : 360)) * (fsOn ? 1 : chScale(hk))));
   const dpr = pxRatio(); cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
   const g = cv.getContext('2d'); g.scale(dpr, dpr);
@@ -1155,6 +1155,10 @@ function drawChart(wrap, bars, opt) {
   if (opt.avg) { const yy = y(opt.avg); if (yy > top && yy < top + mainH) { g.strokeStyle = '#10b981'; g.setLineDash([6, 4]); g.lineWidth = 1.2; g.beginPath(); g.moveTo(padL, yy); g.lineTo(W - padR, yy); g.stroke(); g.setLineDash([]);
     g.fillStyle = '#10b981'; g.fillRect(W - padR + 1, yy - 8, padR - 2, 16); g.fillStyle = '#fff'; g.fillText('均 ' + fmtPx(opt.avg), W - padR + 3, yy); } }
   if (opt.levels) { if (zc) clipMain(); drawLevels(g, opt.levels, y, padL, W, padR, top, mainH); if (zc) g.restore(); }
+  // 最新價：虛線＋右側價格欄標籤（漲跌色）
+  if (opt.lastTag && !opt.intraday && n) { const lb = bars[n - 1], lp = n > 1 ? bars[n - 2].c : lb.o, col = lb.c >= lp ? UP : DN, yy = y(lb.c);
+    if (yy >= top && yy <= top + mainH) { g.save(); g.strokeStyle = col; g.globalAlpha = 0.75; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(padL, yy); g.lineTo(W - padR, yy); g.stroke(); g.restore();
+      g.fillStyle = col; g.fillRect(W - padR + 1, yy - 9, padR - 2, 18); g.fillStyle = '#fff'; g.font = 'bold 11px sans-serif'; g.fillText(fmtPx(lb.c), W - padR + 3, yy); g.font = '11px sans-serif'; } }
   // K 棒型態標記
   const marks = {};
   if (opt.pats) { const ab = avgBodyOf(bars, n); let lastI = -9, lastDir = 0; vis.forEach((b, i) => { const ps = patAt(bars, from + i, ab); if (!ps.length) return; marks[i] = ps;
@@ -1224,7 +1228,7 @@ const DRW_FIB_DEF = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
 function drwFib() { const c = drwCfg(); const f = c.fib && typeof c.fib === 'object' ? c.fib : {}; const lv = Array.isArray(f.lv) ? f.lv : DRW_FIB_DEF;
   const out = DRW_FIB_ALL.filter(([v]) => lv.includes(v)); return { lv: out.length ? out : DRW_FIB_ALL.filter(([v]) => DRW_FIB_DEF.includes(v)), side: f.side === 'R' ? 'R' : 'L', fill: f.fill !== false }; }
 const DRW_IC = { mag: 'M5 3v7a5 5 0 0 0 10 0V3h-3.4v7a1.6 1.6 0 0 1-3.2 0V3zM5 6h3.4M11.6 6H15', undo: 'M7 4L3 8l4 4M3 8h9a4.5 4.5 0 0 1 0 9H9', redo: 'M13 4l4 4-4 4M17 8H8a4.5 4.5 0 0 0 0 9h3',
-  eye: 'M1.5 10S5 4 10 4s8.5 6 8.5 6-3.5 6-8.5 6-8.5-6-8.5-6zM10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z', lock: 'M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3', del: 'M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11', dup: 'M7 7h10v10H7zM4 13V3h10', lay: 'M10 2l8 4-8 4-8-4zM2 10l8 4 8-4M2 14l8 4 8-4',
+  eye: 'M1.5 10S5 4 10 4s8.5 6 8.5 6-3.5 6-8.5 6-8.5-6-8.5-6zM10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z', lock: 'M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3', del: 'M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11', stay: 'M3 10h10M10 6l4 4-4 4M17 4v12', eyeo: 'M2 2l16 16M8 5.2A8 8 0 0 1 10 5c5 0 8.5 5 8.5 5a14 14 0 0 1-2.6 3M5.4 6.6A14 14 0 0 0 1.5 10S5 16 10 16a8 8 0 0 0 3.4-.8', x: 'M5 5l10 10M15 5L5 15', dup: 'M7 7h10v10H7zM4 13V3h10', lay: 'M10 2l8 4-8 4-8-4zM2 10l8 4 8-4M2 14l8 4 8-4',
   bell: 'M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13zM8.5 18h3', exp: 'M10 3v10M6 9l4 4 4-4M4 17h12', imp: 'M10 13V3M6 7l4-4 4 4M4 17h12' };
 const DRW_MAX = 200;
 const DRW = { intra: false, on: false, tool: 'cursor', sel: null, draft: null, hist: [], fut: [], sym: null, items: [], hideAll: false, lay: false, drag: null, down: null, wrap: null, hov: null, snap: null };
@@ -1485,10 +1489,10 @@ function drwUi() {
   if (DRW.intra) { bar.innerHTML = '<div class="small muted">當日走勢不支援畫線，請切換到日 K／週 K 區間。<button class="btn sm" data-da="close" style="margin-left:6px">關閉畫線</button></div>'; return; }
   const tb = (k) => `<button class="tb ${DRW.tool === k ? 'on' : ''}" data-dt="${k}" title="${DRW_T[k][0]}" aria-label="${DRW_T[k][0]}">${drwSvg(DRW_T[k][1])}</button>`;
   let h = `<div class="tr">${DRW_G.map((g) => g.map(tb).join('')).join('<span class="sep"></span>')}<span class="sep"></span>
-    <button class="tb ${c.mag ? 'on' : ''}" data-da="mag" title="端點吸附 K 棒開高低收（點按切換：關 → 弱 12px → 強 24px）">${drwSvg(DRW_IC.mag)}${!c.mag ? '磁吸' : c.magR >= 24 ? '磁吸・強' : '磁吸・弱'}</button><button class="tb ${c.stay ? 'on' : ''}" data-da="stay" title="畫完繼續使用同一工具">連續</button>
+    <button class="tb ${c.mag ? 'on' : ''}" data-da="mag" title="端點吸附 K 棒開高低收（點按切換：關 → 弱 12px → 強 24px）">${drwSvg(DRW_IC.mag)}<span class="tx">${!c.mag ? '磁吸' : c.magR >= 24 ? '磁吸・強' : '磁吸・弱'}</span></button><button class="tb ${c.stay ? 'on' : ''}" data-da="stay" title="畫完繼續使用同一工具">${drwSvg(DRW_IC.stay)}<span class="tx">連續</span></button>
     <button class="tb" data-da="undo" title="復原（Ctrl+Z）" aria-label="復原" ${DRW.hist.length ? '' : 'disabled'}>${drwSvg(DRW_IC.undo)}</button><button class="tb" data-da="redo" title="重做（Ctrl+Y）" aria-label="重做" ${DRW.fut.length ? '' : 'disabled'}>${drwSvg(DRW_IC.redo)}</button>
-    <button class="tb ${DRW.hideAll ? 'on' : ''}" data-da="hide">${DRW.hideAll ? '顯示全部' : '隱藏全部'}</button><button class="tb ${DRW.lay ? 'on' : ''}" data-da="lay">${drwSvg(DRW_IC.lay)}圖層 ${DRW.items.length}</button>
-    <button class="tb warn" data-da="clear" ${DRW.items.length ? '' : 'disabled'}>清除</button><button class="tb" data-da="close" title="關閉畫線工具（畫線保留）">✕</button></div>`;
+    <button class="tb ${DRW.hideAll ? 'on' : ''}" data-da="hide" title="${DRW.hideAll ? '顯示全部畫線' : '隱藏全部畫線'}">${drwSvg(DRW.hideAll ? DRW_IC.eyeo : DRW_IC.eye)}<span class="tx">${DRW.hideAll ? '顯示全部' : '隱藏全部'}</span></button><button class="tb ${DRW.lay ? 'on' : ''}" data-da="lay" title="圖層（${DRW.items.length} 件）">${drwSvg(DRW_IC.lay)}<span class="tx">圖層 ${DRW.items.length}</span></button>
+    <button class="tb warn" data-da="clear" title="清除全部畫線" ${DRW.items.length ? '' : 'disabled'}>${drwSvg(DRW_IC.del)}<span class="tx">清除</span></button><button class="tb" data-da="close" title="關閉畫線工具（畫線保留）">✕</button></div>`;
   if (it) h += `<div class="tr pr"><span class="small muted" style="flex:none;margin:0 4px">${DRW_T[it.t][0]}</span>${DRW_COL.map((x) => `<button class="sw ${it.c === x ? 'on' : ''}" data-dc="${x}" style="background:${x}" aria-label="顏色"></button>`).join('')}<span class="sep"></span>
     ${[1, 2, 3].map((w) => `<button class="tb ${it.w === w ? 'on' : ''}" data-dw="${w}">${it.t === 'text' ? ['小', '中', '大'][w - 1] : w + 'px'}</button>`).join('')}
     ${it.t === 'text' ? '<button class="tb" data-dx="edit">編輯文字</button>' : ['實線', '虛線', '點線'].map((x, k) => `<button class="tb ${(it.s || 0) === k ? 'on' : ''}" data-ds="${k}">${x}</button>`).join('')}<span class="sep"></span>
@@ -1648,9 +1652,9 @@ function drawLevels(g, lv, y, padL, W, padR, top, mainH, used = []) {
 }
 function drawLine(wrap, pts, prev, us, ctype, opt = {}) {
   const cv = wrap.querySelector('canvas'); const tip = wrap.querySelector('.chart-tip');
-  const W = wrap.clientWidth, H = 320, dpr = pxRatio(); cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+  const W = wrap.clientWidth, H = Math.max(320, opt.H || 320), dpr = pxRatio(); cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
   const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H); g.font = '11px sans-serif'; g.textBaseline = 'middle';
-  const padR = 56, padL = 6, top = 10, mainH = 220, volTop = 245, volH = 50;
+  const padR = 56, padL = 6, top = 10, mainH = H - 100, volTop = H - 75, volH = 50;
   if (!pts.length) return;
   const vals = pts.map((p) => p[1]).concat(prev ? [prev] : [], (opt.levels || []).map((l) => l.v));
   let hi = Math.max(...vals), lo = Math.min(...vals); const pad = (hi - lo) * 0.08 || hi * 0.01; hi += pad; lo -= pad;
@@ -1724,7 +1728,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"9bbe58d","at":"2026-12-10 22:02"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"8f52e68","at":"2026-12-10 22:17"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2987,6 +2991,67 @@ function sqmInject() {
   document.head.appendChild(el);
 }
 const barCache = {};
+// ───────── TradingView 式看盤版面（個股頁圖表卡固定填滿視窗：上方工具列、左側直排畫線工具、中間圖表、右側自選清單、下方狀態列；網頁專屬）
+// S.pref.tvw 記住開啟（視窗寬 ≥ 900 才自動套用；手動切換不限）、S.pref.tvSide＝false 收合清單；Esc 離開（有畫線操作時先交給畫線工具）
+const tvwOn = () => S.pref.tvw === true && (window.innerWidth >= 900 || S.tvwForce === true);
+function tvwH() { const c = document.querySelector('#kcard.tvw'), w = c && c.querySelector('.chart-wrap'); if (!w) return null; const h = Math.floor(w.getBoundingClientRect().height); return h > 200 ? h : null; }
+function tvwInject() {
+  if (document.getElementById('tvwCss')) return; const el = document.createElement('style'); el.id = 'tvwCss';
+  el.textContent = `.tvsym,#tvSide,.tvonly{display:none!important}
+.card.tvw{position:fixed;inset:0;z-index:40;margin:0!important;border-radius:0;border:0;padding:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;background:var(--card);box-shadow:none}
+.tvw .tvonly{display:inline-flex!important}
+.tvw>.row:first-child{grid-column:1/-1;grid-row:1;margin:0!important;padding:6px 10px;border-bottom:1px solid var(--border);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;align-items:center}
+.tvw>.row:first-child::-webkit-scrollbar{display:none}.tvw>.row:first-child>*{flex:none}.tvw>.row:first-child .sp{flex:1}
+.tvw .tvsym{display:inline-flex!important;align-items:baseline;gap:8px;padding:0 6px 0 2px;font-weight:700;white-space:nowrap}.tvw .tvsym .px{font-size:calc(15px * var(--fz, 1))}
+.tvw #drwBar{grid-column:1;grid-row:2;position:relative;border-right:1px solid var(--border);padding:6px 4px;min-height:0;overflow:visible}
+.tvw #drwBar:empty{display:none}.tvw .drwb{margin:0;height:100%;gap:0}
+.tvw .drwb>.tr:first-child{flex-direction:column;overflow-y:auto;overflow-x:hidden;height:100%;gap:3px;padding:0 1px}
+.tvw .drwb>.tr:first-child .tb{width:38px;min-width:38px;height:36px;padding:0;gap:0}.tvw .drwb .tx{display:none}
+.tvw .drwb>.tr:first-child .sep{width:24px;height:1px;margin:4px 0;flex:none}
+.tvw .drwb .pr{position:fixed;left:0;right:0;margin:0 auto;width:max-content;bottom:44px;z-index:6;max-width:calc(100vw - 80px);border:1px solid var(--border);box-shadow:0 8px 20px #0005;background:var(--card2)}
+.tvw .drwb .ly{position:absolute;left:52px;top:62px;z-index:6;width:320px;max-height:60vh;background:var(--card);box-shadow:0 8px 20px #0005}
+.tvw .drwb .ly .tb .tx{display:inline}.tvw .drwb>.small,.tvw .drwb [data-da="close"]{display:none}
+.tvw .chart-wrap{grid-column:2;grid-row:2;height:100%;overflow:hidden;min-width:0}
+.tvw #tvSide{display:flex!important;flex-direction:column;grid-column:3;grid-row:2;width:250px;border-left:1px solid var(--border);overflow-y:auto;min-height:0}
+.tvw.noside #tvSide{display:none!important}
+.tvw>.row.between{grid-column:1/-1;grid-row:3;margin:0!important;padding:5px 10px;border-top:1px solid var(--border);flex-wrap:nowrap;white-space:nowrap;overflow:hidden;gap:12px}.tvw>.row.between>.d-only{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tvs-h{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--card);z-index:1}
+.tvs-c{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:4px 10px;font-size:calc(11px * var(--fz, 1));color:var(--muted)}
+.tvs-i{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--grid);color:inherit;text-decoration:none}
+.tvs-i:hover{background:var(--card2)}.tvs-i.on{background:var(--card2);box-shadow:inset 3px 0 0 var(--primary)}
+.tvs-i .n{display:flex;flex-direction:column;min-width:0}.tvs-i .n b,.tvs-i .n span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tvs-i .p,.tvs-i .c{text-align:right;min-width:52px}
+.tvs-d{padding:10px;border-top:1px solid var(--border);margin-top:auto}
+body.tvwOn{overflow:hidden}
+@media (max-width:760px){.tvw #tvSide{display:none!important}.tvw .drwb .pr{max-width:calc(100vw - 16px)}}`;
+  document.head.appendChild(el);
+}
+/** 套用目前狀態：卡片 class、頁面捲動鎖、畫線工具自動開啟、清單定時更新 */
+function tvwApply(v) {
+  tvwInject(); const card = $('#kcard'); if (!card) return; const on = tvwOn();
+  card.classList.toggle('tvw', on); card.classList.toggle('noside', on && S.pref.tvSide === false); document.body.classList.toggle('tvwOn', on);
+  if ($('#ktv')) $('#ktv').classList.toggle('on', on); if ($('#ktvs')) $('#ktvs').classList.toggle('on', S.pref.tvSide !== false);
+  if (on && can('CHART') && !DRW.on) { DRW.on = true; drwUi(); }
+  clearInterval(S._tvI); S._tvI = on ? setInterval(() => { if (S.route === 's' && $('#kcard.tvw')) tvwSide(v); }, 5000) : 0;
+  if (!S._tvK) { S._tvK = 1; document.addEventListener('keydown', (e) => { // 擷取階段先判斷：有畫線操作時 Esc 交給畫線工具
+    if (e.key !== 'Escape' || S.route !== 's' || !$('#kcard.tvw') || document.querySelector('.modal-bg')) return;
+    if (DRW.draft || DRW.sel || DRW.tool !== 'cursor' || DRW.lay) return; e.preventDefault(); if (VIEWS.s) tvwToggle(VIEWS.s); }, true); }
+  tvwSide(v);
+}
+function tvwToggle(v) { const on = !tvwOn(); S.pref.tvw = on; S.tvwForce = on; savePref(); tvwApply(v); if (!on) window.scrollTo({ top: Math.max(0, ($('#kcard') || document.body).getBoundingClientRect().top + window.scrollY - 70) }); v.chart(); }
+function tvwOff() { document.body.classList.remove('tvwOn'); clearInterval(S._tvI); S._tvI = 0; }
+/** 版面左上代號＋現價、右側自選清單（點選切換個股，版面保留） */
+function tvwSide(v) {
+  const c = $('#kcard.tvw'); if (!c || !v) return; const sym = v.sym, q0 = S.q[sym] || {}, ch0 = q0.price && q0.prev ? (q0.price / q0.prev - 1) * 100 : null;
+  const tg = $('#tvsym'); if (tg) tg.innerHTML = `<span>${esc(D.name(sym))}</span><span class="muted small num">${esc(sym)}</span>${q0.price ? `<span class="px num ${ch0 == null ? '' : cls(ch0)}">${fmtPx(q0.price)}</span><span class="small num ${ch0 == null ? '' : cls(ch0)}">${ch0 == null ? '' : fmtPct(ch0)}</span>` : ''}`;
+  const box = $('#tvSide'); if (!box || S.pref.tvSide === false) return;
+  const list = []; D.quotes().forEach((q) => { if (q && q.s && !list.includes(q.s)) list.push(q.s); }); holdings().forEach((h) => { if (!list.includes(h.symbol)) list.push(h.symbol); }); if (!list.includes(sym)) list.unshift(sym);
+  const row = (s) => { const q = S.q[s] || {}, ch = q.price && q.prev ? (q.price / q.prev - 1) * 100 : null;
+    return `<a class="tvs-i ${s === sym ? 'on' : ''}" href="#/s/${encodeURIComponent(s)}"><span class="n"><b class="num">${esc(s)}</b><span class="small muted">${esc(D.name(s))}</span></span><span class="p num">${q.price ? fmtPx(q.price) : '—'}</span><span class="c num ${ch == null ? '' : cls(ch)}">${ch == null ? '' : fmtPct(ch)}</span></a>`; };
+  const st = box.scrollTop;
+  box.innerHTML = `<div class="tvs-h"><b>自選與持股</b><span class="small muted">${list.length} 檔</span></div><div class="tvs-c"><span>代號</span><span style="text-align:right">現價</span><span style="text-align:right;min-width:52px">漲跌</span></div>${list.slice(0, 120).map(row).join('')}
+    <div class="tvs-d small muted">點選切換個股，看盤版面保留。Esc 或「▣ 看盤」離開。</div>`;
+  box.scrollTop = st;
+}
 VIEWS.s = {
   title: '個股',
   render(sym) {
@@ -2999,11 +3064,11 @@ VIEWS.s = {
       <div id="stags" class="row wrap" style="gap:6px;margin:-4px 0 10px"></div>
       <div id="sq"></div></div>
       ${(S.pref.stabL || {}).pos === 'top' ? stabBar(this) : ''}
-      <div class="card" style="margin-top:12px"><div class="row wrap" style="margin-bottom:8px"><div class="seg" id="rg" style="flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none">${Object.keys(RANGES).map((k) => `<button data-r="${k}" class="${S.pref.range === k ? 'on' : ''}" style="white-space:nowrap;flex:none;padding:6px 10px">${RANGE_N[k]}</button>`).join('')}<button data-r="C" class="${S.pref.range === 'C' ? 'on' : ''}" title="自訂區間" style="white-space:nowrap;flex:none;padding:6px 10px">${S.pref.rcDays ? '自訂 ' + rcLabel(S.pref.rcDays) : '自訂…'}</button></div>
+      <div class="card${tvwOn() ? ' tvw' + (S.pref.tvSide === false ? ' noside' : '') : ''}" id="kcard" style="margin-top:12px"><div class="row wrap" style="margin-bottom:8px"><span class="tvsym" id="tvsym"></span><div class="seg" id="rg" style="flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none">${Object.keys(RANGES).map((k) => `<button data-r="${k}" class="${S.pref.range === k ? 'on' : ''}" style="white-space:nowrap;flex:none;padding:6px 10px">${RANGE_N[k]}</button>`).join('')}<button data-r="C" class="${S.pref.range === 'C' ? 'on' : ''}" title="自訂區間" style="white-space:nowrap;flex:none;padding:6px 10px">${S.pref.rcDays ? '自訂 ' + rcLabel(S.pref.rcDays) : '自訂…'}</button></div>
         <div class="seg" id="ctp">${CTYPES.map(([k, n]) => `<button data-ct="${k}" class="${(S.pref.ctype || 'candle') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-        <span class="sp"></span><button class="btn sm ${S.pref.boll ? 'primary' : ''}" id="boll">布林通道</button><a class="btn sm" href="#/compare/${sym}">比較</a><span class="seg" id="kopt"><button id="kpat" class="${S.pref.kpat !== false ? 'on' : ''}" title="在 K 線上標示型態">型態</button><button id="kavg" class="${S.pref.kavg !== false ? 'on' : ''}" title="顯示我的持股均價線">均價</button><button id="kxh" class="${S.pref.xh !== false ? 'on' : ''}" title="顯示十字線（價格與日期）">十字</button><button id="kma" title="設定均線週期">均線</button><button id="kdrw" class="${DRW.on ? 'on' : ''}" title="畫線工具（趨勢線、水平線、通道、斐波那契、測量…）">✎ 畫線</button><button id="kfs" title="全螢幕">⛶</button><button id="kpng" title="下載圖表圖片">⤓</button></span><span class="seg" id="zm" title="滑鼠滾輪縮放、拖曳平移、雙擊還原"><button data-z="0.7">＋</button><button data-z="1.4">－</button><button data-z="0">還原</button><button data-h="1.15" title="畫布加高（Ctrl＋滾輪、拖曳圖表下緣把手）">⇕＋</button><button data-h="0.87" title="畫布減高">⇕－</button></span>
+        <span class="sp"></span><button class="btn sm ${S.pref.boll ? 'primary' : ''}" id="boll">布林通道</button><a class="btn sm" href="#/compare/${sym}">比較</a><span class="seg" id="kopt"><button id="kpat" class="${S.pref.kpat !== false ? 'on' : ''}" title="在 K 線上標示型態">型態</button><button id="kavg" class="${S.pref.kavg !== false ? 'on' : ''}" title="顯示我的持股均價線">均價</button><button id="kxh" class="${S.pref.xh !== false ? 'on' : ''}" title="顯示十字線（價格與日期）">十字</button><button id="kma" title="設定均線週期">均線</button><button id="kdrw" class="${DRW.on ? 'on' : ''}" title="畫線工具（趨勢線、水平線、通道、斐波那契、測量…）">✎ 畫線</button><button id="ktv" class="${tvwOn() ? 'on' : ''}" title="TradingView 式看盤版面：圖表填滿視窗、左側畫線工具、右側自選清單（Esc 離開）">▣ 看盤</button><button id="ktvs" class="tvonly ${S.pref.tvSide === false ? '' : 'on'}" title="顯示或收合右側自選清單">清單</button><button id="kfs" title="全螢幕">⛶</button><button id="kpng" title="下載圖表圖片">⤓</button></span><span class="seg" id="zm" title="滑鼠滾輪縮放、拖曳平移、雙擊還原"><button data-z="0.7">＋</button><button data-z="1.4">－</button><button data-z="0">還原</button><button data-h="1.15" title="畫布加高（Ctrl＋滾輪、拖曳圖表下緣把手）">⇕＋</button><button data-h="0.87" title="畫布減高">⇕－</button></span>
         <div class="seg" id="sb">${['KD', 'RSI', 'MACD'].map((k) => `<button data-s="${k}" class="${S.pref.sub === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
-        <div id="drwBar"></div><div class="chart-wrap"><canvas></canvas><div class="chart-tip"></div></div><div class="row between small muted" style="margin-top:10px"><span id="cmsg"></span><span class="zinfo"></span><span class="d-only">滾輪縮放 K 棒 · Ctrl＋滾輪或拖曳下緣調整畫布高度 · 價格軸滾輪／拖曳縮放價格 · 拖曳平移 · 雙擊還原</span></div></div>
+        <div id="drwBar"></div><div class="chart-wrap"><canvas></canvas><div class="chart-tip"></div></div><div id="tvSide"></div><div class="row between small muted" style="margin-top:10px"><span id="cmsg"></span><span class="zinfo"></span><span class="d-only">滾輪縮放 K 棒 · Ctrl＋滾輪或拖曳下緣調整畫布高度 · 價格軸滾輪／拖曳縮放價格 · 拖曳平移 · 雙擊還原</span></div></div>
       <div id="kfxC" style="margin-top:12px"></div>
       ${(S.pref.stabL || {}).pos === 'top' ? '' : stabBar(this)}
       <div id="si" class="grid g2 stack" style="margin-top:12px"></div>`;
@@ -3040,6 +3105,8 @@ VIEWS.s = {
     $('#kpng').onclick = () => { const cv = $('.chart-wrap canvas'); const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const g = c2.getContext('2d'); g.fillStyle = css('--card') || '#fff'; g.fillRect(0, 0, c2.width, c2.height); g.drawImage(cv, 0, 0); const dw = $('.chart-wrap canvas.drw'); if (dw && dw.width === cv.width) g.drawImage(dw, 0, 0);
       const a = document.createElement('a'); a.href = c2.toDataURL('image/png'); a.download = sym + '-' + ymd().replace(/\//g, '') + '.png'; a.click(); };
     $('#kdrw').onclick = () => drwToggle(!DRW.on); $('#drwBar').onclick = drwClick;
+    $('#ktv').onclick = () => tvwToggle(this); $('#ktvs').onclick = () => { S.pref.tvSide = S.pref.tvSide === false; savePref(); tvwApply(this); this.chart(); };
+    tvwApply(this);
     this._fs = () => setTimeout(() => this.chart(), 60); document.addEventListener('fullscreenchange', this._fs);
     $$('[data-st]').forEach((b) => b.onclick = () => { this._tab = b.dataset.st; S.pref.stab = b.dataset.st; savePref(); $$('[data-st]').forEach((x) => x.classList.toggle('on', x === b)); this.info(); });
     $('#stabE').onclick = () => stabEditor();
@@ -3049,9 +3116,9 @@ VIEWS.s = {
     this.chart(); this.info(); this.tags(); kfxMount($('#kfxC'), sym);
     this._rs = () => this.chart(); window.addEventListener('resize', this._rs);
   },
-  leave() { DRW.on = false; DRW.draft = null; DRW.drag = null; DRW.sel = null; DRW.lay = false; DRW.tool = 'cursor'; DRW.wrap = null; if (this._io) { this._io.disconnect(); this._io = null; } window.removeEventListener('resize', this._rs); document.removeEventListener('fullscreenchange', this._fs); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
+  leave() { tvwOff(); DRW.on = false; DRW.draft = null; DRW.drag = null; DRW.sel = null; DRW.lay = false; DRW.tool = 'cursor'; DRW.wrap = null; if (this._io) { this._io.disconnect(); this._io = null; } window.removeEventListener('resize', this._rs); document.removeEventListener('fullscreenchange', this._fs); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
   async chart() {
-    const sym = this.sym; const [range, count, iv] = rangeOf(S.pref.range); const ctype = S.pref.ctype || 'candle';
+    const sym = this.sym; const [range, count, iv] = rangeOf(S.pref.range); const ctype = S.pref.ctype || 'candle'; tvwSide(this);
     $('#sb').style.visibility = range === '1d' ? 'hidden' : '';
     // 畫線工具（進階圖表會員）：先清掉疊層，日／週 K 畫好後由 drawChart 重畫
     { const w = $('.chart-wrap'); DRW.intra = range === '1d'; if (w) { w._drwSym = can('CHART') ? sym : null; if (w._drwSym && (DRW.sym !== sym || drwCloudNewer(sym))) drwLoad(sym); DRW.wrap = w; drwBind(w); w._map = null; drwRender(w); } if (!can('CHART')) DRW.on = false; drwUi(); }
@@ -3081,13 +3148,13 @@ VIEWS.s = {
       }
       if (bars5) {
         const bs = r.timestamp.map((t, i) => (q0.close[i] == null || q0.open[i] == null ? null : { d: hm(t * 1000), t: t * 1000, o: q0.open[i], h: q0.high[i], l: q0.low[i], c: q0.close[i], v: isUs(sym) ? q0.volume[i] : (q0.volume[i] || 0) / 1000 })).filter(Boolean);
-        drawChart($('.chart-wrap'), bs, { key: sym + '1d5' + (ext ? 'x' : ''), count: 0, mas: [], type: ctype, intraday: true, base: prev, levels });
+        drawChart($('.chart-wrap'), bs, { key: sym + '1d5' + (ext ? 'x' : ''), count: 0, mas: [], type: ctype, intraday: true, base: prev, levels, H: tvwH() });
         return;
       }
       const pts = r.timestamp.map((t, i) => [t * 1000, q0.close[i], q0.volume[i]]).filter((p) => p[1] != null);
       const full = ext && pre.start && post.end && r.timestamp[0] >= pre.start - 60;
       drawLine($('.chart-wrap'), pts, prev, isUs(sym), ctype, full ? { t0: pre.start * 1000, span: (post.end - pre.start) * 1000, bands: [[pre.start * 1000, reg.start * 1000, '盤前'], [reg.end * 1000, post.end * 1000, '盤後']],
-        baseLabel: preOnly ? '收盤' : '昨收', lab: (t) => (seg(t / 1000) ? '　<span style="color:#E8B04B">' + seg(t / 1000) + '</span>' : ''), levels } : { levels });
+        baseLabel: preOnly ? '收盤' : '昨收', lab: (t) => (seg(t / 1000) ? '　<span style="color:#E8B04B">' + seg(t / 1000) + '</span>' : ''), levels, H: tvwH() } : { levels, H: tvwH() });
       return;
     }
     const key = sym + range + (iv || ''); $('#cmsg').textContent = barCache[key] ? '' : '載入 K 線…';
@@ -3102,8 +3169,8 @@ VIEWS.s = {
       if (last.d === today) all[all.length - 1] = cur; else all.push(cur);
     }
     $('#cmsg').innerHTML = can('CHART') ? '' : '🔒 KD／RSI／MACD 副圖為會員功能（進階圖表）。<a href="#/member">查看方案 ›</a>';
-    const hh = holdings().find((x) => x.symbol === sym); const fsEl = document.fullscreenElement;
-    drawChart($('.chart-wrap'), all, { key: sym + range + (iv || '') + count, count: count || all.length, type: ctype, weekly: iv === '1wk', sub: can('CHART') ? S.pref.sub : null, boll: can('CHART') && S.pref.boll, mas: S.pref.mas, pats: S.pref.kpat !== false && can('KLINE'), avg: S.pref.kavg !== false && hh ? hh.avgCost : null, drwSpace: DRW.on && can('CHART') ? 8 : 0, H: fsEl && fsEl.contains($('.chart-wrap')) ? Math.max(400, window.innerHeight - 150) : null });
+    const hh = holdings().find((x) => x.symbol === sym); const fsEl = document.fullscreenElement; tvwSide(this);
+    drawChart($('.chart-wrap'), all, { lastTag: true, key: sym + range + (iv || '') + count, count: count || all.length, type: ctype, weekly: iv === '1wk', sub: can('CHART') ? S.pref.sub : null, boll: can('CHART') && S.pref.boll, mas: S.pref.mas, pats: S.pref.kpat !== false && can('KLINE'), avg: S.pref.kavg !== false && hh ? hh.avgCost : null, drwSpace: DRW.on && can('CHART') ? 8 : 0, H: tvwH() || (fsEl && fsEl.contains($('.chart-wrap')) ? Math.max(400, window.innerHeight - 150) : null) });
     if (iv === '1wk') $('#cmsg').textContent = '週 K（' + all[0].d + ' 起）'; else if (S.pref.range === 'C') $('#cmsg').textContent = '自訂區間：近 ' + rcLabel(S.pref.rcDays || 365);
     if (iv !== '1wk') { this.bars = all; this.signals(); this.pro(); }
   },
