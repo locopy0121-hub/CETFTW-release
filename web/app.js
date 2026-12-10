@@ -1169,13 +1169,18 @@ const DRW_T = { cursor: ['選取', 'M6 3l9 7-4.2 1 2.4 5-2 .9-2.4-5L6 15z'],
 const DRW_G = [['cursor'], ['trend', 'ray', 'ext', 'hline', 'hray', 'vline', 'chan'], ['fib', 'rect', 'arrow', 'brush', 'text'], ['meas', 'rr']];
 const DRW_TWO = ['trend', 'ray', 'ext', 'chan', 'fib', 'rect', 'arrow', 'meas'], DRW_ONE = ['hline', 'hray', 'vline', 'text', 'rr'];
 const DRW_COL = ['#38bdf8', '#f59e0b', '#ef4444', '#22c55e', '#a855f7', '#ec4899', '#94a3b8', '#f97316'];
-const DRW_FIB = [[0, '#94a3b8'], [0.236, '#ef4444'], [0.382, '#f59e0b'], [0.5, '#22c55e'], [0.618, '#38bdf8'], [0.786, '#a855f7'], [1, '#94a3b8'], [1.618, '#ec4899']];
+const DRW_FIB_ALL = [[0, '#94a3b8'], [0.236, '#ef4444'], [0.382, '#f59e0b'], [0.5, '#22c55e'], [0.618, '#38bdf8'], [0.786, '#a855f7'], [1, '#94a3b8'], [1.272, '#f97316'], [1.618, '#ec4899'], [2.618, '#eab308']];
+const DRW_FIB_DEF = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
+/** 斐波那契層級設定（S.pref.drw.fib：lv 顯示層級、side 價位標籤 L 左／R 右、fill 層級間底色）；預設＝原外觀 */
+function drwFib() { const c = drwCfg(); const f = c.fib && typeof c.fib === 'object' ? c.fib : {}; const lv = Array.isArray(f.lv) ? f.lv : DRW_FIB_DEF;
+  const out = DRW_FIB_ALL.filter(([v]) => lv.includes(v)); return { lv: out.length ? out : DRW_FIB_ALL.filter(([v]) => DRW_FIB_DEF.includes(v)), side: f.side === 'R' ? 'R' : 'L', fill: f.fill !== false }; }
 const DRW_IC = { mag: 'M5 3v7a5 5 0 0 0 10 0V3h-3.4v7a1.6 1.6 0 0 1-3.2 0V3zM5 6h3.4M11.6 6H15', undo: 'M7 4L3 8l4 4M3 8h9a4.5 4.5 0 0 1 0 9H9', redo: 'M13 4l4 4-4 4M17 8H8a4.5 4.5 0 0 0 0 9h3',
-  eye: 'M1.5 10S5 4 10 4s8.5 6 8.5 6-3.5 6-8.5 6-8.5-6-8.5-6zM10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z', lock: 'M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3', del: 'M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11', dup: 'M7 7h10v10H7zM4 13V3h10', lay: 'M10 2l8 4-8 4-8-4zM2 10l8 4 8-4M2 14l8 4 8-4' };
+  eye: 'M1.5 10S5 4 10 4s8.5 6 8.5 6-3.5 6-8.5 6-8.5-6-8.5-6zM10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z', lock: 'M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3', del: 'M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11', dup: 'M7 7h10v10H7zM4 13V3h10', lay: 'M10 2l8 4-8 4-8-4zM2 10l8 4 8-4M2 14l8 4 8-4',
+  bell: 'M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13zM8.5 18h3', exp: 'M10 3v10M6 9l4 4 4-4M4 17h12', imp: 'M10 13V3M6 7l4-4 4 4M4 17h12' };
 const DRW_MAX = 200;
-const DRW = { intra: false, on: false, tool: 'cursor', sel: null, draft: null, hist: [], fut: [], sym: null, items: [], hideAll: false, lay: false, drag: null, down: null, wrap: null };
+const DRW = { intra: false, on: false, tool: 'cursor', sel: null, draft: null, hist: [], fut: [], sym: null, items: [], hideAll: false, lay: false, drag: null, down: null, wrap: null, hov: null, snap: null };
 const drwSvg = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
-function drwCfg() { const c = S.pref.drw && typeof S.pref.drw === 'object' ? S.pref.drw : (S.pref.drw = {}); if (c.mag == null) c.mag = true; if (!c.def || typeof c.def !== 'object') c.def = {}; return c; }
+function drwCfg() { const c = S.pref.drw && typeof S.pref.drw === 'object' ? S.pref.drw : (S.pref.drw = {}); if (c.mag == null) c.mag = true; if (c.magR !== 24) c.magR = 12; if (!c.def || typeof c.def !== 'object') c.def = {}; return c; }
 // 日期（YYYY/MM/DD）與索引互換：K 棒範圍內用二分搜尋（取 ≤ 日期的最後一根），範圍外以平日／週推算
 const drwMs = (s) => { const a = String(s).split('/').map(Number); return Date.UTC(a[0], a[1] - 1, a[2]); };
 const drwYmd = (t) => { const d = new Date(t); return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0'); };
@@ -1186,14 +1191,26 @@ function drwGap(a, b, wk) { const ta = drwMs(a), tb = drwMs(b); if (wk) return M
 function drwIdx(m, d) { const b = m.bars, n = b.length; if (d > b[n - 1].d) return n - 1 + drwGap(b[n - 1].d, d, m.weekly); if (d < b[0].d) return -drwGap(d, b[0].d, m.weekly);
   let lo = 0, hi = n - 1; while (lo < hi) { const md = (lo + hi + 1) >> 1; if (b[md].d <= d) lo = md; else hi = md - 1; } return lo; }
 function drwDate(m, i) { const b = m.bars, n = b.length; if (i >= 0 && i < n) return b[i].d; return i >= n ? drwStep(b[n - 1].d, i - n + 1, m.weekly) : drwStep(b[0].d, i, m.weekly); }
-function drwGeo(m) { const k = (m.hi - m.lo) || 1; return { m, PW: m.W - m.padR, B: m.top + m.mainH, X: (i) => m.padL + (i - m.from) * m.cw + m.cw / 2, Y: (p) => m.top + (m.hi - p) / k * m.mainH,
+function drwGeo(m) { const k = (m.hi - m.lo) || 1; return { m, PW: m.W - m.padR, B: m.top + m.mainH, BB: m.H - 16, X: (i) => m.padL + (i - m.from) * m.cw + m.cw / 2, Y: (p) => m.top + (m.hi - p) / k * m.mainH,
   IX: (x) => m.from + (x - m.padL - m.cw / 2) / m.cw, PY: (y) => m.hi - (y - m.top) / m.mainH * k }; }
 const drwP = (it, m) => it.P || it.pts.map((q) => ({ i: drwIdx(m, q.d) + (q.o || 0), p: q.p }));
 const drwRp = (p) => +(+p).toFixed(Math.abs(p) >= 1 ? 2 : 4);
 const drwToPts = (it, P, m) => P.map((q) => { const r = Math.round(q.i); const pt = { d: drwDate(m, r), p: drwRp(q.p) }; if (it.t === 'brush' && q.i !== r) pt.o = +(q.i - r).toFixed(3); return pt; });
-function drwAnchor(G, x, y) { const m = G.m, i = Math.round(G.IX(x)); const p = G.PY(y);
-  if (drwCfg().mag && i >= 0 && i < m.bars.length) { const b = m.bars[i]; let best = null, bd = 24; [b.o, b.h, b.l, b.c].forEach((v) => { const d = Math.abs(G.Y(v) - y); if (v != null && d < bd) { bd = d; best = v; } }); if (best != null) return { i, p: best }; }
+const DRW_OHLC = ['開', '高', '低', '收'];
+/** 端點座標：磁吸開啟時，距離某根 K 棒開高低收 magR 像素（弱 12／強 24）內就吸到該價位，並記下 DRW.snap 畫提示圈 */
+function drwAnchor(G, x, y) { const m = G.m, i = Math.round(G.IX(x)); const p = G.PY(y); const c = drwCfg(); DRW.snap = null;
+  if (c.mag && i >= 0 && i < m.bars.length) { const b = m.bars[i]; let best = null, bk = -1, bd = c.magR || 12;
+    [b.o, b.h, b.l, b.c].forEach((v, k) => { if (v == null) return; const d = Math.abs(G.Y(v) - y); if (d < bd) { bd = d; best = v; bk = k; } });
+    if (best != null) { DRW.snap = { i, p: best, k: bk }; return { i, p: best }; } }
   return { i, p: drwRp(p) }; }
+/** Shift 角度鎖定：以固定點 a 為基準，把 (x, y) 鎖到 0°／45°／90° 的倍數（45° 依畫面像素斜率） */
+function drwLock(G, a, x, y) { const ax = G.X(a.i), ay = G.Y(a.p), dx = x - ax, dy = y - ay; DRW.snap = null;
+  const k = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)), ang = k * Math.PI / 4, L = dx * Math.cos(ang) + dy * Math.sin(ang);
+  if (k % 4 === 0) return { i: Math.round(G.IX(ax + L * Math.cos(ang))), p: a.p };
+  if ((k + 2) % 4 === 0) return { i: a.i, p: drwRp(G.PY(ay + L * Math.sin(ang))) };
+  const i = Math.round(G.IX(ax + L * Math.cos(ang))); return { i, p: drwRp(G.PY(ay + (G.X(i) - ax) * Math.tan(ang))) }; }
+/** 繪製中的下一點：按住 Shift 時以前一點為基準鎖角度（通道寬度點除外） */
+function drwPt(G, df, x, y, sh) { const n = df.P.length; return sh && n >= 2 && !(df.t === 'chan' && n === 3) ? drwLock(G, df.P[n - 2], x, y) : drwAnchor(G, x, y); }
 // ── 幾何：線段、多邊形（點選與繪製共用）
 const drwChanOff = (P) => { const [a, b, c] = P; if (!c) return 0; const k = b.i === a.i ? 0 : (b.p - a.p) / (b.i - a.i); return c.p - (a.p + k * (c.i - a.i)); };
 const drwFont = (it) => `${it.w >= 3 ? 17 : it.w === 2 ? 14 : 12}px sans-serif`;
@@ -1208,10 +1225,10 @@ function drwShapes(it, P, G, g) {
     case 'ext': segs.push(drwExt(...Q[0], ...Q[1], true, true, L0)); break;
     case 'hline': segs.push([-10, Q[0][1], G.PW + 10, Q[0][1]]); break;
     case 'hray': segs.push([Q[0][0], Q[0][1], G.PW + 10, Q[0][1]]); break;
-    case 'vline': segs.push([Q[0][0], -10, Q[0][0], G.B + 10]); break;
+    case 'vline': segs.push([Q[0][0], -10, Q[0][0], G.BB + 10]); break;
     case 'chan': segs.push([...Q[0], ...Q[1]]); if (Q[2]) { const dp = drwChanOff(P), a = [Q[0][0], G.Y(P[0].p + dp)], b = [Q[1][0], G.Y(P[1].p + dp)]; segs.push([...a, ...b]); polys.push([Q[0], Q[1], b, a]); } break;
     case 'rect': case 'meas': box(Q[0], Q[1]); break;
-    case 'fib': { const x1 = Math.min(Q[0][0], Q[1][0]); DRW_FIB.forEach(([lv]) => { const y = G.Y(P[1].p + (P[0].p - P[1].p) * lv); segs.push([x1, y, G.PW, y]); }); box([x1, Q[0][1]], [G.PW, Q[1][1]]); break; }
+    case 'fib': { const x1 = Math.min(Q[0][0], Q[1][0]); drwFib().lv.forEach(([lv]) => { const y = G.Y(P[1].p + (P[0].p - P[1].p) * lv); segs.push([x1, y, G.PW, y]); }); box([x1, Q[0][1]], [G.PW, Q[1][1]]); break; }
     case 'brush': for (let k = 1; k < Q.length; k++) segs.push([...Q[k - 1], ...Q[k]]); break;
     case 'text': { let w = 60; if (g) { g.font = drwFont(it); w = g.measureText(it.txt || '').width; } polys.push([[Q[0][0] - 4, Q[0][1] - 18], [Q[0][0] + w + 4, Q[0][1] - 18], [Q[0][0] + w + 4, Q[0][1] + 6], [Q[0][0] - 4, Q[0][1] + 6]]); break; }
     case 'rr': box([Q[0][0], Q[1][1]], [Q[1][0], Q[2][1]]); break;
@@ -1235,9 +1252,10 @@ function drwItem(g, it, P, G, C) {
     case 'chan': s.segs.forEach(line); if (s.polys[0]) { g.globalAlpha = 0.1; g.beginPath(); s.polys[0].forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y))); g.fill(); g.globalAlpha = 1;
       const dp = drwChanOff(P) / 2; g.setLineDash([4, 4]); g.lineWidth = 1; line([Q[0][0], G.Y(P[0].p + dp), Q[1][0], G.Y(P[1].p + dp)]); } break;
     case 'rect': { const p = s.polys[0]; fillBox(p, it.c, 0.12); g.strokeRect(p[0][0], p[0][1], p[2][0] - p[0][0], p[2][1] - p[0][1]); break; }
-    case 'fib': { const x1 = Math.min(Q[0][0], Q[1][0]); g.setLineDash([]); DRW_FIB.forEach(([lv, col], k) => { const pr = P[1].p + (P[0].p - P[1].p) * lv, y = G.Y(pr);
-        if (k < DRW_FIB.length - 1) { const ny = G.Y(P[1].p + (P[0].p - P[1].p) * DRW_FIB[k + 1][0]); g.fillStyle = col; g.globalAlpha = 0.06; g.fillRect(x1, Math.min(y, ny), G.PW - x1, Math.abs(ny - y)); g.globalAlpha = 1; }
-        g.strokeStyle = col; g.lineWidth = it.w; line([x1, y, G.PW, y]); label(lv + '（' + fmtPx(pr) + '）', x1 + 2, y - 10, col); });
+    case 'fib': { const F = drwFib(), L = F.lv, x1 = Math.min(Q[0][0], Q[1][0]); g.setLineDash([]); L.forEach(([lv, col], k) => { const pr = P[1].p + (P[0].p - P[1].p) * lv, y = G.Y(pr);
+        if (F.fill && k < L.length - 1) { const ny = G.Y(P[1].p + (P[0].p - P[1].p) * L[k + 1][0]); g.fillStyle = col; g.globalAlpha = 0.06; g.fillRect(x1, Math.min(y, ny), G.PW - x1, Math.abs(ny - y)); g.globalAlpha = 1; }
+        g.strokeStyle = col; g.lineWidth = it.w; line([x1, y, G.PW, y]); const t = lv + '（' + fmtPx(pr) + '）';
+        if (F.side === 'R') { g.font = '11px sans-serif'; label(t, Math.max(x1 + 2, G.PW - g.measureText(t).width - 14), y - 10, col); } else label(t, x1 + 2, y - 10, col); });
       g.strokeStyle = it.c; g.setLineDash([3, 4]); g.lineWidth = 1; line([...Q[0], ...Q[1]]); break; }
     case 'arrow': { line(s.segs[0]); const [x1, y1, x2, y2] = s.segs[0], a = Math.atan2(y2 - y1, x2 - x1), L = 8 + it.w * 3; g.setLineDash([]); g.beginPath(); g.moveTo(x2, y2);
       g.lineTo(x2 - L * Math.cos(a - 0.45), y2 - L * Math.sin(a - 0.45)); g.lineTo(x2 - L * Math.cos(a + 0.45), y2 - L * Math.sin(a + 0.45)); g.closePath(); g.fill(); break; }
@@ -1253,7 +1271,7 @@ function drwItem(g, it, P, G, C) {
       label((r.long ? '目標行情：' : '下看行情：') + fmtPx(r.t) + '（' + pc(r.t) + '）', cx, yT + (r.long ? -12 : 12), tc, true);
       label((r.long ? '進場行情：≈ ' : '警示行情：≈ ') + fmtPx(r.e) + '｜風報比 1 : ' + r.rr.toFixed(2), cx, yE + (r.long ? 12 : -12), it.c, true);
       label((r.long ? '停損行情：' : '解除行情：') + fmtPx(r.s) + '（' + pc(r.s) + '）', cx, yS + (r.long ? 12 : -12), sc, true); break; }
-    case 'hline': case 'hray': line(s.segs[0]); label(fmtPx(P[0].p), Math.max(4, Math.min(G.PW - 70, it.t === 'hray' ? Q[0][0] + 6 : G.PW - 70)), Q[0][1] - 11, it.c); break;
+    case 'hline': case 'hray': line(s.segs[0]); label((it.id && drwAlertOf(it) ? '🔔 ' : '') + fmtPx(P[0].p), Math.max(4, Math.min(G.PW - 70, it.t === 'hray' ? Q[0][0] + 6 : G.PW - 70)), Q[0][1] - 11, it.c); break;
     default: s.segs.forEach(line);
   }
   g.setLineDash([]);
@@ -1266,21 +1284,57 @@ function drwRender(wrap) {
   const dpr = pxRatio(); if (o.width !== Math.round(m.W * dpr) || o.height !== Math.round(m.H * dpr)) { o.width = Math.round(m.W * dpr); o.height = Math.round(m.H * dpr); } o.style.height = m.H + 'px';
   const g = o.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, m.W, m.H); g.font = '11px sans-serif'; g.textBaseline = 'middle';
   const G = drwGeo(m), C = { up: css('--up') || '#ef4444', dn: css('--down') || '#22c55e', card: css('--card') || '#171d2b', acc: css('--primary') || '#3b82f6', mut: css('--muted') || '#8b95a8' };
-  g.save(); g.beginPath(); g.rect(0, 0, G.PW, G.B + 4); g.clip();
-  if (!DRW.hideAll) DRW.items.forEach((it) => { if (!it.hd) drwItem(g, it, drwP(it, m), G, C); });
-  if (DRW.draft) drwItem(g, DRW.draft, DRW.draft.P, G, C);
+  const shown = (it) => !it.hd && !DRW.hideAll;
+  // 選取模式下滑鼠停在線上：發光提示（選取中的不另加）
+  const one = (it) => { const P = drwP(it, m); if (DRW.on && DRW.tool === 'cursor' && it.id === DRW.hov && it.id !== DRW.sel) { g.save(); g.shadowColor = it.c; g.shadowBlur = 10; drwItem(g, it, P, G, C); g.restore(); } else drwItem(g, it, P, G, C); };
+  const clip = (h) => { g.save(); g.beginPath(); g.rect(0, 0, G.PW, h); g.clip(); };
+  clip(G.B + 4); DRW.items.forEach((it) => { if (shown(it) && it.t !== 'vline') one(it); }); if (DRW.draft) drwItem(g, DRW.draft, DRW.draft.P, G, C); g.restore();
+  // 垂直線：貫穿主圖、成交量與副圖
+  clip(G.BB); DRW.items.forEach((it) => { if (shown(it) && it.t === 'vline') one(it); }); g.restore();
   const si = DRW.on ? DRW.items.find((x) => x.id === DRW.sel) : null;
-  if (si && !si.hd && !DRW.hideAll && si.t !== 'brush') drwShapes(si, drwP(si, m), G, g).Q.forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fillStyle = C.card; g.fill(); g.lineWidth = 2; g.strokeStyle = si.lk ? C.mut : C.acc; g.stroke(); });
+  clip(G.B + 4);
+  if (si && shown(si) && si.t !== 'brush') drwShapes(si, drwP(si, m), G, g).Q.forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fillStyle = C.card; g.fill(); g.lineWidth = 2; g.strokeStyle = si.lk ? C.mut : C.acc; g.stroke(); });
+  // 磁吸提示圈：繪製中或拖曳端點時，標出吸附到的開／高／低／收
+  const sn = DRW.on && DRW.snap;
+  if (sn && (DRW.tool !== 'cursor' || (DRW.drag && DRW.drag.k === 'h'))) { const x = G.X(sn.i), y = G.Y(sn.p); g.beginPath(); g.arc(x, y, 7, 0, 7); g.lineWidth = 1.5; g.strokeStyle = C.acc; g.stroke();
+    g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fillStyle = C.acc; g.fill(); g.font = '10px sans-serif'; g.fillText(DRW_OHLC[sn.k] || '', x + 9, y - 9); }
   g.restore();
   // 右側價格欄：水平線與選取中物件的價位
   const tag = (p, col) => { const y = G.Y(p); if (y < m.top - 6 || y > G.B + 6) return; g.fillStyle = col; g.fillRect(G.PW + 1, y - 8, m.padR - 2, 16); g.fillStyle = '#fff'; g.font = '10px sans-serif'; g.fillText(fmtPx(p), G.PW + 3, y); };
   if (!DRW.hideAll) DRW.items.forEach((it) => { if (!it.hd && (it.t === 'hline' || it.t === 'hray')) tag(it.pts[0].p, it.c); });
-  if (si && !si.hd && !DRW.hideAll && !['vline', 'brush', 'text'].includes(si.t)) [...new Set(drwP(si, m).map((q) => q.p))].forEach((p) => tag(p, si.c));
+  if (si && shown(si) && !['vline', 'brush', 'text'].includes(si.t)) [...new Set(drwP(si, m).map((q) => q.p))].forEach((p) => tag(p, si.c));
+  // 底部日期欄：垂直線與選取中物件的日期
+  const dtag = (i, d, col) => { const x = G.X(i); if (x < 0 || x > G.PW) return; g.font = '10px sans-serif'; const t = String(d), w = g.measureText(t).width + 10, lx = Math.max(0, Math.min(G.PW - w, x - w / 2));
+    g.fillStyle = col; g.fillRect(lx, m.H - 15, w, 15); g.fillStyle = '#fff'; g.fillText(t, lx + 5, m.H - 7.5); };
+  if (!DRW.hideAll) DRW.items.forEach((it) => { if (!it.hd && it.t === 'vline') dtag(drwP(it, m)[0].i, it.pts[0].d, it.c); });
+  if (si && shown(si) && !['hline', 'hray', 'brush', 'text', 'vline'].includes(si.t)) { const seen = new Set(); drwP(si, m).forEach((q, k) => { const r = Math.round(q.i); if (seen.has(r) || !si.pts[k]) return; seen.add(r); dtag(r, si.pts[k].d, si.c); }); }
 }
 // ── 資料與歷程
-function drwLoad(sym) { DRW.sym = sym; const v = store.get('drw_' + sym, []); DRW.items = Array.isArray(v) ? v.filter((x) => x && DRW_T[x.t] && Array.isArray(x.pts) && x.pts.length && x.pts.every((q) => q && typeof q.d === 'string' && isFinite(q.p))) : [];
-  DRW.hist = []; DRW.fut = []; DRW.sel = null; DRW.draft = null; DRW.drag = null; }
-function drwSave() { if (!DRW.sym) return; if (DRW.items.length) store.set('drw_' + DRW.sym, DRW.items); else store.del('drw_' + DRW.sym); }
+const DRW_CK = 'web:drw';
+const drwValid = (x) => x && DRW_T[x.t] && x.t !== 'cursor' && Array.isArray(x.pts) && x.pts.length && x.pts.every((q) => q && typeof q.d === 'string' && isFinite(q.p));
+function drwCloud(sym) { const e = kjson(DRW_CK, {})[sym]; return e && typeof e === 'object' && Array.isArray(e.i) ? e : null; }
+function drwCloudNewer(sym) { const e = drwCloud(sym); return !!(e && e.u > (store.get('drwU', {})[sym] || 0)); }
+function drwSyncNote() { return phoneMaster() ? '手機為主同步：畫線只存在這個瀏覽器，可在圖層匯出備份' : S.session ? (autoSync() ? '畫線隨雲端自動同步' : '畫線隨雲端同步（按「同步」上傳）') : '畫線存在這個瀏覽器'; }
+/** 寫入一檔畫線：本機 localStorage `drw_<代號>`（主要）＋時間 `drwU`＋雲端同步鍵 web:drw（網頁為主時隨同步上傳；App 不讀此鍵；清空超過 90 天的紀錄移除） */
+function drwPut(sym, items) { const u = Date.now(), um = store.get('drwU', {});
+  if (items.length) store.set('drw_' + sym, items); else store.del('drw_' + sym); um[sym] = u; store.set('drwU', um);
+  const m = kjson(DRW_CK, {}); m[sym] = { u, i: items };
+  Object.keys(m).forEach((k) => { const e = m[k]; if (!e || !Array.isArray(e.i) || (!e.i.length && u - (e.u || 0) > 90 * 864e5)) delete m[k]; });
+  ksetJson(DRW_CK, m); changed(); }
+function drwAllLocal() { const out = {}; try { for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (!key || !key.startsWith('cetf_drw_')) continue;
+  const s = key.slice(9), v = store.get('drw_' + s, []); if (Array.isArray(v) && v.length) out[s] = v; } } catch (e) {} return out; }
+/** 第一次使用：把舊版只存在本機的畫線放進雲端同步鍵（同代號已有雲端資料時依 id 合併） */
+function drwMigrate() { if (store.get('drwMig', 0)) return; store.set('drwMig', 1); const all = drwAllLocal(), m = kjson(DRW_CK, {}), um = store.get('drwU', {}), u = Date.now(); let n = 0;
+  Object.entries(all).forEach(([s, v]) => { const e = m[s];
+    if (e && Array.isArray(e.i)) { const ids = new Set(e.i.map((x) => x.id)), add = v.filter((x) => !ids.has(x.id)); if (!add.length) return; const mg = e.i.concat(add).slice(0, DRW_MAX); m[s] = { u, i: mg }; store.set('drw_' + s, mg); }
+    else m[s] = { u, i: v };
+    um[s] = u; n++; });
+  if (n) { store.set('drwU', um); ksetJson(DRW_CK, m); changed(); } }
+function drwLoad(sym) { drwMigrate(); DRW.sym = sym; let v = store.get('drw_' + sym, []); const e = drwCloud(sym);
+  if (e && e.u > (store.get('drwU', {})[sym] || 0)) { v = e.i; const um = store.get('drwU', {}); um[sym] = e.u; store.set('drwU', um); if (v.length) store.set('drw_' + sym, v); else store.del('drw_' + sym); }
+  DRW.items = Array.isArray(v) ? v.filter(drwValid) : [];
+  DRW.hist = []; DRW.fut = []; DRW.sel = null; DRW.draft = null; DRW.drag = null; DRW.hov = null; DRW.snap = null; }
+function drwSave() { if (DRW.sym) drwPut(DRW.sym, DRW.items); }
 function drwSnap() { DRW.hist.push(JSON.stringify(DRW.items)); if (DRW.hist.length > 50) DRW.hist.shift(); DRW.fut = []; }
 function drwChanged() { drwSave(); drwUi(); drwRender(DRW.wrap); }
 function drwUndo() { if (!DRW.hist.length) return; DRW.fut.push(JSON.stringify(DRW.items)); DRW.items = JSON.parse(DRW.hist.pop()); DRW.sel = null; drwChanged(); }
@@ -1297,14 +1351,69 @@ async function drwText(v, cb) { let bx = null; const r = await dialog('文字註
   (box) => { bx = box; const i = $('#drwTx', box); setTimeout(() => i.focus(), 30); i.onkeydown = (e) => { if (e.key === 'Enter') { const b = box.closest('.modal').querySelector('[data-v="ok"]'); if (b) b.click(); } }; });
   cb(r === 'ok' && bx ? $('#drwTx', bx).value.trim() : ''); }
 function drwAct(it, a) { if (!it) return;
-  if (a === 'del') { drwSnap(); DRW.items = DRW.items.filter((x) => x !== it); if (DRW.sel === it.id) DRW.sel = null; }
+  if (a === 'del') { if (drwAlertOf(it)) toast('畫線已刪除；對應的到價提醒仍保留，可到「提醒」頁管理', 3500); drwSnap(); DRW.items = DRW.items.filter((x) => x !== it); if (DRW.sel === it.id) DRW.sel = null; }
   else if (a === 'lk') { drwSnap(); it.lk = !it.lk; } else if (a === 'hd') { drwSnap(); it.hd = !it.hd; }
-  else if (a === 'dup') { const m = DRW.wrap && DRW.wrap._map; if (!m) return; if (DRW.items.length >= DRW_MAX) return toast('每檔最多 ' + DRW_MAX + ' 件畫線'); drwSnap(); const c = JSON.parse(JSON.stringify(it)); c.id = Date.now().toString(36) + 'c'; c.lk = false; c.pts = drwToPts(c, drwP(it, m).map((q) => ({ i: q.i + 3, p: q.p })), m); DRW.items.push(c); DRW.sel = c.id; }
+  else if (a === 'dup') { const m = DRW.wrap && DRW.wrap._map; if (!m) return; if (DRW.items.length >= DRW_MAX) return toast('每檔最多 ' + DRW_MAX + ' 件畫線'); drwSnap(); const c = JSON.parse(JSON.stringify(it)); c.id = Date.now().toString(36) + 'c'; c.lk = false; delete c.al; c.pts = drwToPts(c, drwP(it, m).map((q) => ({ i: q.i + 3, p: q.p })), m); DRW.items.push(c); DRW.sel = c.id; }
   else if (a === 'edit') return drwText(it.txt || '', (t) => { if (t) { drwSnap(); it.txt = t; drwChanged(); } });
+  else if (a === 'alert') return drwAlert(it).catch((e) => toast('設定失敗：' + e.message));
+  else if (a === 'fib') return drwFibDlg();
   drwChanged(); }
+// ── 水平線到價提醒：寫入提醒清單 alertsV2（與「提醒」頁相同；手機 App 同步後推播，網頁開著時也會通知），畫線記 al＝提醒編號，移動線時提醒價跟著改
+function drwAlertOf(it) { if (!it || !it.al || !(it.t === 'hline' || it.t === 'hray')) return null; return kjson('alertsV2', []).find((a) => String(a.id) === String(it.al) && a.s === DRW.sym && a.on !== false) || null; }
+function drwAlertSync(it) { if (!drwAlertOf(it)) return; const list = kjson('alertsV2', []), a = list.find((x) => String(x.id) === String(it.al)); if (!a) return;
+  const v = it.pts[0].p, q = S.q[DRW.sym], t = q && q.price ? (v >= q.price ? 'PRICE_ABOVE' : 'PRICE_BELOW') : a.t; if (a.v === v && a.t === t) return;
+  a.v = v; a.t = t; a.f = ''; ksetJson('alertsV2', list); changed(); toast('到價提醒已跟著改為「' + alertTitle(a) + '」'); }
+async function drwAlert(it) {
+  if (!can('ALERTS')) return toast('到價提醒為會員功能');
+  const sym = DRW.sym, cur = drwAlertOf(it);
+  if (cur) { const r = await dialog('到價提醒', `<div>這條線已設定「${esc(alertTitle(cur))}」。</div><div class="small muted" style="margin-top:6px">移動這條線時，提醒價會跟著更新；也可以到「提醒」頁管理。</div>`, [['', '關閉'], ['del', '移除提醒', 'danger']]);
+    if (r === 'del') { ksetJson('alertsV2', kjson('alertsV2', []).filter((a) => String(a.id) !== String(cur.id))); changed(); drwSnap(); delete it.al; drwChanged(); toast('已移除到價提醒'); } return; }
+  let q = S.q[sym]; if (!q || !q.price) { try { await refreshQuotes([sym]); } catch (e) {} q = S.q[sym]; }
+  if (!q || !q.price) return toast('暫時取不到現價，請稍後再試');
+  const v = it.pts[0].p, t = v >= q.price ? 'PRICE_ABOVE' : 'PRICE_BELOW';
+  const note = phoneMaster() ? '目前是「手機為主」同步：網頁新增的提醒不會上傳到手機，只在網頁開著時通知。' : '提醒會同步到手機 App 推播；網頁開著時也會通知。';
+  const r = await dialog('設定到價提醒', `<div><b>${esc(alertTitle({ s: sym, t, v }))}</b></div><div class="small muted" style="margin-top:6px">現價 ${fmtPrice(q.price)}（距離 ${fmtPct((v / q.price - 1) * 100)}）。${note}移動這條線時，提醒價會跟著更新。</div>`, [['', '取消'], ['ok', '設定提醒', 'primary']]);
+  if (r !== 'ok') return;
+  const list = kjson('alertsV2', []), id = Math.max(0, ...list.map((a) => +a.id || 0)) + 1;
+  ksetJson('alertsV2', list.concat([{ id, s: sym, t, v, on: true, f: '' }])); changed(); drwSnap(); it.al = id; drwChanged(); toast('已設定到價提醒');
+}
+/** 斐波那契層級設定（套用到所有斐波那契回撤） */
+async function drwFibDlg() {
+  const F = drwFib(), on = F.lv.map(([v]) => v); let box = null;
+  const r = await dialog('斐波那契層級', `<div class="small muted" style="margin-bottom:8px">勾選要顯示的層級，套用到所有斐波那契回撤。大於 1 為延伸層。</div>
+    <div class="row wrap" style="gap:12px">${DRW_FIB_ALL.map(([v, col]) => `<label class="row small" style="gap:4px"><input type="checkbox" data-fl="${v}" style="width:auto" ${on.includes(v) ? 'checked' : ''}><b style="color:${col}">${v}</b></label>`).join('')}</div>
+    <div class="field" style="margin-top:10px"><label>價位標籤位置</label><select id="fbs"><option value="L" ${F.side === 'L' ? 'selected' : ''}>左側（起點）</option><option value="R" ${F.side === 'R' ? 'selected' : ''}>右側（靠價格軸）</option></select></div>
+    <label class="row small" style="gap:6px;justify-content:flex-start"><input type="checkbox" id="fbf" style="width:auto" ${F.fill ? 'checked' : ''}>層級之間填入淡色底</label><div id="merr" class="small up"></div>`,
+    [['def', '回預設'], ['', '取消'], ['ok', '套用', 'primary']], (b) => { box = b; return () => ($$('[data-fl]', b).some((x) => x.checked) ? null : '至少勾選一個層級'); });
+  const c = drwCfg();
+  if (r === 'def') { delete c.fib; savePref(); drwRender(DRW.wrap); return toast('已回預設層級'); }
+  if (r !== 'ok' || !box) return;
+  c.fib = { lv: $$('[data-fl]', box).filter((x) => x.checked).map((x) => +x.dataset.fl), side: $('#fbs', box).value === 'R' ? 'R' : 'L', fill: $('#fbf', box).checked };
+  savePref(); drwRender(DRW.wrap); toast('已套用斐波那契層級');
+}
+// ── 匯出／匯入全部畫線（匯出密碼 AES-256-GCM 加密；匯入依 id 合併、不重複、不帶到價提醒連結）
+async function drwExport() {
+  const all = drwAllLocal(), n = Object.values(all).reduce((s, v) => s + v.length, 0); if (!n) return toast('還沒有畫線可以匯出');
+  const pwd = await expPassword(); if (!pwd) return;
+  const enc = await expEncrypt(JSON.stringify({ app: 'CETFTW', type: 'drawings', at: ymd(), v: 1, items: all }), pwd, 'drawings');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([enc], { type: 'application/octet-stream' })); a.download = 'CETFTW-畫線-' + ymd().replace(/\//g, '-') + '.aes'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('已匯出 ' + Object.keys(all).length + ' 檔、' + n + ' 件畫線（加密）');
+}
+function drwImportPick() { const f = document.createElement('input'); f.type = 'file'; f.accept = '.aes,.json'; f.onchange = () => { const x = f.files[0]; if (x) drwImport(x).catch((e) => toast('匯入失敗：' + e.message)); }; f.click(); }
+async function drwImport(file) {
+  const t = await expOpen(await file.text()); if (t == null) return; let o; try { o = JSON.parse(t); } catch (e) { return toast('檔案格式錯誤'); }
+  if (!o || o.type !== 'drawings' || !o.items || typeof o.items !== 'object') return toast('這不是畫線備份檔');
+  let add = 0, syms = 0;
+  for (const [sym, arr] of Object.entries(o.items)) { if (!/^[A-Z0-9.^=-]{1,15}$/i.test(sym) || !Array.isArray(arr)) continue;
+    const cur = sym === DRW.sym ? DRW.items : (store.get('drw_' + sym, []) || []).filter(drwValid), ids = new Set(cur.map((x) => x.id));
+    const nw = arr.filter((x) => drwValid(x) && !ids.has(x.id)).map((x) => { const c = { ...x }; delete c.al; return c; }); if (!nw.length) continue;
+    const mg = cur.concat(nw).slice(0, DRW_MAX); add += mg.length - cur.length; syms++;
+    if (sym === DRW.sym) { drwSnap(); DRW.items = mg; } drwPut(sym, mg); }
+  drwUi(); drwRender(DRW.wrap); toast(add ? '已匯入 ' + syms + ' 檔、' + add + ' 件畫線（已有的不重複）' : '沒有新的畫線可匯入');
+}
 // ── 介面：工具列（#drwBar）、屬性列、圖層
 const drwHint = () => { const t = DRW.tool, d = DRW.draft; return t === 'cursor' ? '點選畫線可拖曳端點或整條移動；空白處拖曳平移' : t === 'chan' && d && d.P.length === 3 ? '點一下決定通道寬度'
-  : d ? '點一下放置下一點（或按住拖曳）' : DRW_ONE.includes(t) ? '點一下放置' + DRW_T[t][0] : t === 'brush' ? '按住拖曳書寫' : '點兩下或按住拖曳畫' + DRW_T[t][0]; };
+  : d ? '點一下放置下一點（或按住拖曳）；按住 Shift 鎖定水平／垂直／45°' : DRW_ONE.includes(t) ? '點一下放置' + DRW_T[t][0] : t === 'brush' ? '按住拖曳書寫' : '點兩下或按住拖曳畫' + DRW_T[t][0] + '；按住 Shift 鎖定水平／垂直／45°'; };
 function drwInject() {
   if (document.getElementById('drwCss')) return; const el = document.createElement('style'); el.id = 'drwCss';
   el.textContent = `.chart-wrap canvas.drw{position:absolute;left:0;top:0;width:100%;pointer-events:none}
@@ -1321,30 +1430,33 @@ function drwInject() {
 }
 function drwUi() {
   const bar = $('#drwBar'), btn = $('#kdrw'), cv = DRW.wrap && DRW.wrap.querySelector('canvas');
-  if (btn) btn.classList.toggle('on', DRW.on); if (cv) cv.style.touchAction = DRW.on ? 'none' : '';
+  if (btn) btn.classList.toggle('on', DRW.on); if (cv) { cv.style.touchAction = DRW.on ? 'none' : ''; if (!DRW.on) cv.style.cursor = ''; }
   if (!bar) return; if (!DRW.on) { bar.innerHTML = ''; bar.className = ''; return; } drwInject(); bar.className = 'drwb';
   const c = drwCfg(), it = drwSelItem(), tr0 = bar.querySelector('.tr'), sl = tr0 ? tr0.scrollLeft : 0;
   if (DRW.intra) { bar.innerHTML = '<div class="small muted">當日走勢不支援畫線，請切換到日 K／週 K 區間。<button class="btn sm" data-da="close" style="margin-left:6px">關閉畫線</button></div>'; return; }
   const tb = (k) => `<button class="tb ${DRW.tool === k ? 'on' : ''}" data-dt="${k}" title="${DRW_T[k][0]}" aria-label="${DRW_T[k][0]}">${drwSvg(DRW_T[k][1])}</button>`;
   let h = `<div class="tr">${DRW_G.map((g) => g.map(tb).join('')).join('<span class="sep"></span>')}<span class="sep"></span>
-    <button class="tb ${c.mag ? 'on' : ''}" data-da="mag" title="端點吸附 K 棒開高低收">${drwSvg(DRW_IC.mag)}磁吸</button><button class="tb ${c.stay ? 'on' : ''}" data-da="stay" title="畫完繼續使用同一工具">連續</button>
+    <button class="tb ${c.mag ? 'on' : ''}" data-da="mag" title="端點吸附 K 棒開高低收（點按切換：關 → 弱 12px → 強 24px）">${drwSvg(DRW_IC.mag)}${!c.mag ? '磁吸' : c.magR >= 24 ? '磁吸・強' : '磁吸・弱'}</button><button class="tb ${c.stay ? 'on' : ''}" data-da="stay" title="畫完繼續使用同一工具">連續</button>
     <button class="tb" data-da="undo" title="復原（Ctrl+Z）" aria-label="復原" ${DRW.hist.length ? '' : 'disabled'}>${drwSvg(DRW_IC.undo)}</button><button class="tb" data-da="redo" title="重做（Ctrl+Y）" aria-label="重做" ${DRW.fut.length ? '' : 'disabled'}>${drwSvg(DRW_IC.redo)}</button>
     <button class="tb ${DRW.hideAll ? 'on' : ''}" data-da="hide">${DRW.hideAll ? '顯示全部' : '隱藏全部'}</button><button class="tb ${DRW.lay ? 'on' : ''}" data-da="lay">${drwSvg(DRW_IC.lay)}圖層 ${DRW.items.length}</button>
     <button class="tb warn" data-da="clear" ${DRW.items.length ? '' : 'disabled'}>清除</button><button class="tb" data-da="close" title="關閉畫線工具（畫線保留）">✕</button></div>`;
   if (it) h += `<div class="tr pr"><span class="small muted" style="flex:none;margin:0 4px">${DRW_T[it.t][0]}</span>${DRW_COL.map((x) => `<button class="sw ${it.c === x ? 'on' : ''}" data-dc="${x}" style="background:${x}" aria-label="顏色"></button>`).join('')}<span class="sep"></span>
     ${[1, 2, 3].map((w) => `<button class="tb ${it.w === w ? 'on' : ''}" data-dw="${w}">${it.t === 'text' ? ['小', '中', '大'][w - 1] : w + 'px'}</button>`).join('')}
     ${it.t === 'text' ? '<button class="tb" data-dx="edit">編輯文字</button>' : ['實線', '虛線', '點線'].map((x, k) => `<button class="tb ${(it.s || 0) === k ? 'on' : ''}" data-ds="${k}">${x}</button>`).join('')}<span class="sep"></span>
-    <button class="tb" data-dx="dup">${drwSvg(DRW_IC.dup)}複製</button><button class="tb ${it.lk ? 'on' : ''}" data-dx="lk">${drwSvg(DRW_IC.lock)}${it.lk ? '已鎖定' : '鎖定'}</button><button class="tb warn" data-dx="del">${drwSvg(DRW_IC.del)}刪除</button></div>`;
+    ${it.t === 'hline' || it.t === 'hray' ? `<button class="tb ${drwAlertOf(it) ? 'on' : ''}" data-dx="alert">${drwSvg(DRW_IC.bell)}${drwAlertOf(it) ? '已設提醒' : '到價提醒'}</button>` : ''}${it.t === 'fib' ? '<button class="tb" data-dx="fib">層級設定</button>' : ''}<button class="tb" data-dx="dup">${drwSvg(DRW_IC.dup)}複製</button><button class="tb ${it.lk ? 'on' : ''}" data-dx="lk">${drwSvg(DRW_IC.lock)}${it.lk ? '已鎖定' : '鎖定'}</button><button class="tb warn" data-dx="del">${drwSvg(DRW_IC.del)}刪除</button></div>`;
   if (DRW.lay) h += `<div class="ly">${DRW.items.length ? [...DRW.items].reverse().map((x) => `<div class="li ${x.id === DRW.sel ? 'on' : ''}" data-di="${esc(x.id)}"><span class="dot" style="background:${esc(x.c)}"></span><span class="nm small">${DRW_T[x.t][0]}${x.t === 'text' ? '：' + esc(x.txt || '') : x.t === 'hline' || x.t === 'hray' ? ' ' + fmtPx(x.pts[0].p) : ''}<span class="muted"> ${esc(x.pts[0].d.slice(2))}</span></span>`
-    + `<button class="ib ${x.hd ? 'off' : ''}" data-dl="hd" aria-label="顯示或隱藏">${drwSvg(DRW_IC.eye)}</button><button class="ib ${x.lk ? '' : 'off'}" data-dl="lk" aria-label="鎖定">${drwSvg(DRW_IC.lock)}</button><button class="ib" data-dl="del" aria-label="刪除">${drwSvg(DRW_IC.del)}</button></div>`).join('') : '<div class="small muted" style="padding:10px">還沒有畫線，從上方選一個工具開始。</div>'}</div>`;
-  h += `<div class="small muted">${esc(drwHint())}・畫線只存在這個瀏覽器・試算與標示僅供參考，不代表任何買賣建議</div>`;
+    + `<button class="ib ${x.hd ? 'off' : ''}" data-dl="hd" aria-label="顯示或隱藏">${drwSvg(DRW_IC.eye)}</button><button class="ib ${x.lk ? '' : 'off'}" data-dl="lk" aria-label="鎖定">${drwSvg(DRW_IC.lock)}</button><button class="ib" data-dl="del" aria-label="刪除">${drwSvg(DRW_IC.del)}</button></div>`).join('') : '<div class="small muted" style="padding:10px">還沒有畫線，從上方選一個工具開始。</div>'}<div class="tr" style="padding:6px 8px"><button class="tb" data-da="exp">${drwSvg(DRW_IC.exp)}匯出全部畫線</button><button class="tb" data-da="imp">${drwSvg(DRW_IC.imp)}匯入</button></div></div>`;
+  h += `<div class="small muted">${esc(drwHint())}・${esc(drwSyncNote())}・試算與標示僅供參考，不代表任何買賣建議</div>`;
   bar.innerHTML = h; const tr1 = bar.querySelector('.tr'); if (tr1 && sl) tr1.scrollLeft = sl;
 }
 async function drwClick(e) {
   const b = e.target.closest('button,[data-di]'); if (!b) return; const ds = b.dataset; const c = drwCfg();
-  if (ds.dt) { DRW.tool = ds.dt; DRW.draft = null; if (ds.dt !== 'cursor') DRW.sel = null; drwUi(); drwRender(DRW.wrap); return; }
+  if (ds.dt) { DRW.tool = ds.dt; DRW.draft = null; DRW.hov = null; DRW.snap = null; if (ds.dt !== 'cursor') DRW.sel = null; drwUi(); drwRender(DRW.wrap); return; }
   if (ds.da) { const a = ds.da;
-    if (a === 'mag' || a === 'stay') { c[a] = !c[a]; savePref(); }
+    if (a === 'mag') { if (!c.mag) { c.mag = true; c.magR = 12; } else if (c.magR < 24) c.magR = 24; else c.mag = false; savePref(); toast(!c.mag ? '磁吸已關閉' : '磁吸：' + (c.magR >= 24 ? '強（24px）' : '弱（12px）')); }
+    else if (a === 'stay') { c.stay = !c.stay; savePref(); }
+    else if (a === 'exp') return drwExport().catch((er) => toast('匯出失敗：' + er.message));
+    else if (a === 'imp') return drwImportPick();
     else if (a === 'undo') return drwUndo(); else if (a === 'redo') return drwRedo();
     else if (a === 'hide') { DRW.hideAll = !DRW.hideAll; DRW.sel = null; } else if (a === 'lay') DRW.lay = !DRW.lay;
     else if (a === 'clear') { if (await dialog('清除畫線', `<div>確定清除「${esc(D.name(DRW.sym))}」的全部 ${DRW.items.length} 件畫線？清除後可按復原找回（離開本頁前）。</div>`, [['', '取消'], ['ok', '清除', 'danger']]) !== 'ok') return; drwSnap(); DRW.items = []; DRW.sel = null; return drwChanged(); }
@@ -1363,18 +1475,21 @@ function drwBind(wrap) {
   const cv = wrap && wrap.querySelector('canvas'); if (!cv || cv._drwB) return; cv._drwB = 1;
   const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const live = () => DRW.on && wrap._map && wrap._drwSym && wrap._drwSym === DRW.sym;
+  // 點選：主圖範圍全部；成交量與副圖範圍只有垂直線
+  const pick = (G, x, y, tol) => { const low = y > G.B, g = (wrap.querySelector('canvas.drw') || cv).getContext('2d'); return [...DRW.items].reverse().find((z) => (!low || z.t === 'vline') && drwHit(z, G, x, y, tol, g)); };
   cv.addEventListener('pointerdown', (e) => {
-    if (!live() || e.button > 0) return; const G = drwGeo(wrap._map); const [x, y] = pos(e); if (x > G.PW || y > G.B) return;
+    if (!live() || e.button > 0) return; const G = drwGeo(wrap._map); const [x, y] = pos(e); if (x > G.PW || y > G.BB || (y > G.B && DRW.tool !== 'cursor')) return;
     const tol = e.pointerType === 'touch' ? 14 : 7; let take = false; DRW.wrap = wrap;
     if (DRW.tool === 'cursor') {
-      const it = drwSelItem(); const h = it && !it.lk && !it.hd && !DRW.hideAll ? drwHitHandle(it, G, x, y, tol) : -1;
+      const it = drwSelItem(); const h = it && !it.lk && !it.hd && !DRW.hideAll && y <= G.B ? drwHitHandle(it, G, x, y, tol) : -1;
       if (h >= 0) { DRW.drag = { k: 'h', it, h, moved: false }; take = true; }
-      else { const g = (wrap.querySelector('canvas.drw') || cv).getContext('2d'); const hit = [...DRW.items].reverse().find((z) => drwHit(z, G, x, y, tol, g));
+      else { const hit = pick(G, x, y, tol);
         if (hit) { DRW.sel = hit.id; if (!hit.lk) { take = true; DRW.drag = { k: 'mv', it: hit, a: { i: Math.round(G.IX(x)), p: G.PY(y) }, o: JSON.parse(JSON.stringify(hit.pts)), moved: false }; } drwUi(); }
         else if (DRW.sel) { DRW.sel = null; drwUi(); } }
+      if (take) cv.style.cursor = 'grabbing';
     } else {
-      take = true; const a = drwAnchor(G, x, y);
-      if (DRW.draft) { DRW.draft.P[DRW.draft.P.length - 1] = a; DRW.drag = { k: 'dr2' }; }
+      take = true; const df = DRW.draft; const a = df && df.t !== 'brush' ? drwPt(G, df, x, y, e.shiftKey) : drwAnchor(G, x, y);
+      if (df) { df.P[df.P.length - 1] = a; DRW.drag = { k: 'dr2' }; }
       else if (DRW_ONE.includes(DRW.tool)) DRW.drag = { k: 'one', a };
       else { DRW.draft = drwNew(DRW.tool, a); if (DRW.tool === 'brush') DRW.draft.P = [a]; DRW.drag = { k: 'dr' }; }
     }
@@ -1384,20 +1499,32 @@ function drwBind(wrap) {
   cv.addEventListener('pointermove', (e) => {
     if (!live()) return; const m = wrap._map, G = drwGeo(m); const [x, y] = pos(e); const d = DRW.drag;
     if (d) { e.preventDefault();
-      if (d.k === 'h') { if (!d.moved) { drwSnap(); d.moved = true; } const P = drwP(d.it, m); P[d.h] = drwAnchor(G, x, y); if (d.it.t === 'rr') drwRrFix(P, d.h); d.it.pts = drwToPts(d.it, P, m); }
+      if (d.k === 'h') { if (!d.moved) { drwSnap(); d.moved = true; } const P = drwP(d.it, m);
+        const fix = d.h <= 1 && P.length >= 2 && DRW_TWO.includes(d.it.t) ? P[1 - d.h] : null; P[d.h] = e.shiftKey && fix ? drwLock(G, fix, x, y) : drwAnchor(G, x, y);
+        if (d.it.t === 'rr') drwRrFix(P, d.h); d.it.pts = drwToPts(d.it, P, m); }
       else if (d.k === 'mv') { if (!d.moved) { if (Math.hypot(x - DRW.down[0], y - DRW.down[1]) < 3) return; drwSnap(); d.moved = true; }
         const di = Math.round(G.IX(x)) - d.a.i, dp = G.PY(y) - d.a.p; d.it.pts = drwToPts(d.it, d.o.map((q) => ({ i: drwIdx(m, q.d) + (q.o || 0) + di, p: q.p + dp })), m); }
       else if (DRW.draft && (d.k === 'dr' || d.k === 'dr2')) { const df = DRW.draft;
-        if (df.t === 'brush') { const l = df.P[df.P.length - 1]; if (Math.hypot(G.X(l.i) - x, G.Y(l.p) - y) > 3 && df.P.length < 600) df.P.push({ i: G.IX(x), p: G.PY(y) }); } else df.P[df.P.length - 1] = drwAnchor(G, x, y); }
+        if (df.t === 'brush') { const l = df.P[df.P.length - 1]; if (Math.hypot(G.X(l.i) - x, G.Y(l.p) - y) > 3 && df.P.length < 600) df.P.push({ i: G.IX(x), p: G.PY(y) }); } else df.P[df.P.length - 1] = drwPt(G, df, x, y, e.shiftKey); }
       drwRender(wrap); return; }
-    if (DRW.draft && DRW.draft.t !== 'brush' && e.pointerType !== 'touch') { DRW.draft.P[DRW.draft.P.length - 1] = drwAnchor(G, x, y); drwRender(wrap); }
+    if (e.pointerType === 'touch') return;
+    const inside = x <= G.PW && y <= G.BB;
+    if (DRW.tool === 'cursor') { // 懸停：端點顯示抓取游標、線條發光＋手型
+      const it = drwSelItem(); let cur = '', hov = null;
+      if (inside) { if (it && !it.lk && !it.hd && !DRW.hideAll && y <= G.B && drwHitHandle(it, G, x, y, 7) >= 0) cur = 'grab'; else { const h = pick(G, x, y, 7); if (h) { hov = h.id; cur = h.lk ? 'not-allowed' : 'pointer'; } } }
+      cv.style.cursor = cur; if (hov !== DRW.hov) { DRW.hov = hov; drwRender(wrap); } return; }
+    cv.style.cursor = inside && y <= G.B ? 'crosshair' : '';
+    if (DRW.draft && DRW.draft.t !== 'brush') { DRW.draft.P[DRW.draft.P.length - 1] = drwPt(G, DRW.draft, x, y, e.shiftKey); drwRender(wrap); }
+    else { const s0 = JSON.stringify(DRW.snap); if (inside && y <= G.B) drwAnchor(G, x, y); else DRW.snap = null; if (JSON.stringify(DRW.snap) !== s0) drwRender(wrap); }
   });
+  cv.addEventListener('pointerleave', () => { if (DRW.drag) return; const had = DRW.hov || DRW.snap; DRW.hov = null; DRW.snap = null; if (DRW.on) cv.style.cursor = ''; if (had) drwRender(wrap); });
   const up = (e) => {
-    const d = DRW.drag; DRW.drag = null; wrap._drwBusy = false; if (!d || !live()) return; const [x, y] = pos(e); const moved = DRW.down && Math.hypot(x - DRW.down[0], y - DRW.down[1]) > 6;
+    const d = DRW.drag; DRW.drag = null; wrap._drwBusy = false; DRW.snap = null; if (DRW.on && DRW.tool === 'cursor') cv.style.cursor = ''; if (!d || !live()) return;
+    const [x, y] = pos(e); const moved = DRW.down && Math.hypot(x - DRW.down[0], y - DRW.down[1]) > 6;
     if (d.k === 'one') { const it = drwNew(DRW.tool, d.a); if (it.t === 'text') return drwText('', (t) => { if (t) { it.txt = t; drwCommit(it); } }); return drwCommit(it); }
     if (d.k === 'dr') { const df = DRW.draft; if (df && df.t === 'brush') { if (df.P.length > 1) return drwCommit(df); DRW.draft = null; } else if (moved) drwFinish(); drwUi(); drwRender(wrap); return; }
     if (d.k === 'dr2') { drwFinish(); drwUi(); drwRender(wrap); return; }
-    if (d.moved) drwChanged();
+    if (d.moved) { drwAlertSync(d.it); drwChanged(); } else drwRender(wrap);
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   if (!DRW.keys) { DRW.keys = 1; document.addEventListener('keydown', (e) => {
@@ -1548,7 +1675,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.489","sha":"e3beecd","at":"2026-12-10 19:44"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"211d6ef","at":"2026-12-10 21:51"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2877,7 +3004,7 @@ VIEWS.s = {
     const sym = this.sym; const [range, count, iv] = rangeOf(S.pref.range); const ctype = S.pref.ctype || 'candle';
     $('#sb').style.visibility = range === '1d' ? 'hidden' : '';
     // 畫線工具（進階圖表會員）：先清掉疊層，日／週 K 畫好後由 drawChart 重畫
-    { const w = $('.chart-wrap'); DRW.intra = range === '1d'; if (w) { w._drwSym = can('CHART') ? sym : null; if (w._drwSym && DRW.sym !== sym) drwLoad(sym); DRW.wrap = w; drwBind(w); w._map = null; drwRender(w); } if (!can('CHART')) DRW.on = false; drwUi(); }
+    { const w = $('.chart-wrap'); DRW.intra = range === '1d'; if (w) { w._drwSym = can('CHART') ? sym : null; if (w._drwSym && (DRW.sym !== sym || drwCloudNewer(sym))) drwLoad(sym); DRW.wrap = w; drwBind(w); w._map = null; drwRender(w); } if (!can('CHART')) DRW.on = false; drwUi(); }
     if (range === '1d') {
       $('#cmsg').textContent = '載入當日走勢…';
       const bars5 = ctype === 'candle' || ctype === 'ohlc'; const us = isUs(sym) && !/^\^|=|-USD$/.test(sym); const ext = us && S.pref.usExt !== false;
@@ -7153,6 +7280,19 @@ function taxCompare(taxable, rate) { const t = Math.max(0, taxable); const credi
   return { taxable: t, rate, credit, combined, separate, combinedBetter: combined <= separate, saving: Math.abs(combined - separate), breakEven: t > 0 ? TAXC.sep + credit / t : TAXC.sep + TAXC.credit }; }
 function taxAmt(propertyGain, otherOverseas, otherAmt = 0) { const overseas = Math.max(0, propertyGain) + Math.max(0, otherOverseas); const included = overseas >= TAXC.ovs ? overseas : 0;
   const basic = included + Math.max(0, otherAmt); const over = Math.max(0, basic - TAXC.amtEx); return { overseas, included, basic, over, maxTax: over * TAXC.amtRate }; }
+// 115 年度綜所稅級距、海外所得完整試算（與 App TaxSummary.generalTax／amtFull 同算法，案例 taxinc_cases.mjs）
+const TAX_BR = [[610000, 0.05], [1380000, 0.12], [2770000, 0.20], [5190000, 0.30], [Infinity, 0.40]]; const US_ESTATE_USD = 60000;
+function taxGeneral(net) { let left = Math.max(0, +net || 0), lo = 0, tax = 0; for (const [hi, r] of TAX_BR) { const seg = Math.min(left, hi - lo); if (seg <= 0) break; tax += seg * r; left -= seg; lo = hi; } return tax; }
+function taxAmtFull(i) {
+  const P = (v) => Math.max(0, +v || 0); const overseas = P(i.propertyGain) + P(i.usDiv) + P(i.twOs) + P(i.otherOs); const included = overseas >= TAXC.ovs ? overseas : 0;
+  const baseNo = P(i.netIncome) + P(i.otherAmt); const basic = baseNo + included; const basicTax = Math.max(0, basic - TAXC.amtEx) * TAXC.amtRate;
+  const cap = basicTax - Math.max(0, baseNo - TAXC.amtEx) * TAXC.amtRate; const credit = Math.min(P(i.foreignTax), Math.max(0, cap));
+  const reg = i.regularTax == null ? taxGeneral(i.netIncome) : i.regularTax;
+  return { overseas, included, toThreshold: Math.max(0, TAXC.ovs - overseas), basicIncome: basic, basicTax, regularTax: reg, creditCap: Math.max(0, cap), credit, due: Math.max(0, basicTax - reg - credit) };
+}
+function taxPrefN(k) { const v = S.pref[k]; return v === '' || v == null || isNaN(+v) ? null : Math.max(0, +v); }
+function taxAmtIn(r) { return { propertyGain: r.rUs, usDiv: r.usGross, twOs: r.dOverseas, otherOs: taxPrefN('taxOsOther') || 0, netIncome: taxPrefN('taxNet') || 0, regularTax: taxPrefN('taxReg'), otherAmt: taxPrefN('taxAmtOther') || 0, foreignTax: r.usWh + (taxPrefN('taxOsTax') || 0) }; }
+function taxUsSitusUsd() { return holdings().filter((h) => isUs(h.symbol)).reduce((a, h) => a + h.shares * ((S.q[h.symbol] && S.q[h.symbol].price) || h.avgCost), 0); }
 function taxBankInt() { return Math.max(0, +S.pref.taxBankInt || 0); }
 function taxReport(year) {
   const y = String(year); const lg = ledger(); const rz = (lg && lg.realizedById) || {}; const today = ymd();
@@ -7193,6 +7333,20 @@ VIEWS.tax = {
       ${kv('要報綜所稅（54C＋5A）', N(inc.div54c + inc.int5a))}${kv('停徵／非所得（76W＋選擇權＋平準金）', N(inc.exempt))}${kv('計入最低稅負制海外所得（境外＋美股）', N(inc.overseas + r.usGross))}${kv('二代健保計費所得（54C＋5A）', N(inc.nhiBase))}
       <div class="small muted">申報對照：54C 填「股利及盈餘所得」、5A 填「利息所得」；76W 資本利得與選擇權權利金屬證券（期貨）交易所得停徵、收益平準金為本金返還，均免申報；境外所得與美股股利、已實現損益合計達 100 萬才計入基本所得額。各檔比例以投信公告的收益分配組成為準。</div></div>`;
   },
+  osHtml(r, kv, N) {
+    const a = taxAmtFull(taxAmtIn(r)); const f = (k, label) => { const v = taxPrefN(k); return `<div class="field"><label>${label}</label><input data-tp="${k}" type="number" min="0" step="1" value="${v == null || (v === 0 && k !== 'taxReg') ? '' : v}"></div>`; };
+    const usd = taxUsSitusUsd(); const more = !!S.pref.taxMore;
+    return `<div class="card"><h2>海外所得（最低稅負制）</h2>${kv('美股已實現（海外財產交易所得）', fmtSigned(r.rUs), cls(r.rUs))}${r.rUs < 0 ? '<div class="small muted">損失只能抵同年度海外財產交易所得，不能抵股利或其他所得，也不能遞延，計入時以 0 計。</div>' : ''}
+      ${kv('美股股利（稅前）', N(r.usGross))}${kv('國內 ETF 配息的境外所得', N(r.dOverseas))}${f('taxOsOther', '其他海外所得（選填：海外利息、其他券商或海外帳戶）')}
+      ${kv('海外所得合計（估）', N(a.overseas), a.included > 0 ? 'up' : '')}<div class="small muted">${a.included > 0 ? '已達 100 萬元：海外所得須全數計入基本所得額，並在申報時填寫各項海外所得。' : '未達 100 萬元免計入基本所得額，距門檻還有 ' + N(a.toThreshold) + '。'}</div>
+      ${kv('美股已預扣稅（國外已納稅額）', N(r.usWh))}
+      <div style="margin:6px 0"><a href="javascript:void 0" id="txMore">${more ? '收合基本稅額試算 ▲' : '基本稅額完整試算（填綜所淨額）▼'}</a></div>
+      ${more ? `${f('taxNet', '綜合所得淨額（元）')}${f('taxReg', '一般所得稅額（留空＝依 115 年度級距估算）')}${f('taxAmtOther', '其他基本所得額項目（選填：特定保險給付、私募基金受益憑證交易所得…）')}${f('taxOsTax', '其他國外已納所得稅（選填，元）')}
+        ${kv('基本所得額', N(a.basicIncome))}${kv('基本稅額（超過 750 萬 × 20%）', N(a.basicTax))}${kv('一般所得稅額' + (taxPrefN('taxReg') == null ? '（估）' : ''), N(a.regularTax))}${kv(`國外已納稅額可扣抵（上限 ${N(a.creditCap)}）`, N(a.credit))}${kv('最低稅負制應補繳（估）', N(a.due), a.due > 0 ? 'up' : '')}
+        <div class="small muted">基本稅額 − 一般所得稅額 − 可扣抵的國外已納稅額，大於 0 才需補繳。國外已納稅額只能扣抵「因加計海外所得而增加的基本稅額」，且須附所得來源國納稅憑證並經駐外單位驗證。</div>` : ''}
+      ${usd > 0 ? kv('美股持股市值（美國遺產稅參考）', 'US$' + fmtInt(usd), usd > US_ESTATE_USD ? 'up' : '') + `<div class="small muted">${usd > US_ESTATE_USD ? '已超過 US$60,000：非美國居民持有美國股票／美國註冊 ETF，身故時超過部分可能課美國遺產稅（最高 40%），可考慮分散配置或諮詢專業人士。' : '非美國居民的美國資產超過 US$60,000 時，身故可能課美國遺產稅（美國股票與美國註冊 ETF 都算）。'}</div>` : ''}
+      <div class="small muted">美股股利預扣 30%（已簽 W-8BEN）；美國註冊債券 ETF 部分配息屬合格利息，券商可能事後退還，以年度對帳單為準。</div></div>`;
+  },
   intHtml(r, kv, N) {
     const inc = r.inc; const bank = taxBankInt(); const left = inc.interestTaxable;
     return `<div class="card"><h2>利息所得（5A）與 27 萬特別扣除額</h2>${kv('ETF 配息 5A 利息所得', N(inc.int5a))}
@@ -7215,9 +7369,7 @@ VIEWS.tax = {
         ${kv(`合併計稅（股利 × ${Math.round(m.rate * 100)}% − 抵減 ${N(m.credit)}）`, N(m.combined), m.combined < 0 ? 'up' : '')}${kv('分開計稅（股利 × 28%）', N(m.separate))}
         <div style="margin-top:6px;font-weight:700;color:var(--primary)">${m.combinedBetter ? '建議合併計稅' : '建議分開計稅'}，約可少繳 ${N(m.saving)}</div>
         <div class="small muted" style="margin-top:4px">${m.combined < 0 ? '合併計稅結果為負數：抵減稅額大於股利增加的稅額，可退稅或抵其他所得稅額。' : ''}邊際稅率超過 ${(m.breakEven * 100).toFixed(1)}% 時分開計稅較省。此為股利部分的稅額增減估算，申報時系統會自動選擇有利方式，仍以國稅局試算為準。</div></div>` : ''}
-      <div class="card"><h2>海外所得（最低稅負制）</h2>${kv('美股已實現損益', fmtSigned(r.rUs), cls(r.rUs))}${kv('美股股息（稅前）', N(r.usGross))}${kv('美股已預扣 30%', N(r.usWh))}${kv('國內債券／海外 ETF 配息', N(r.dOverseas))}${kv('海外所得合計（估）', N(a.overseas), a.overseas >= TAXC.ovs ? 'up' : '')}
-        ${a.included > 0 ? kv('計入基本所得額', N(a.included)) + kv('超過免稅額 750 萬', N(a.over)) + kv('基本稅額上限（× 20%）', N(a.maxTax), a.maxTax > 0 ? 'up' : '') : ''}
-        <div class="small muted">${a.included > 0 ? '海外所得全年合計已達 100 萬元，須全數計入基本所得額申報。' + (a.maxTax > 0 ? '基本稅額還要減去一般所得稅額與可扣抵的國外已納稅額（美股預扣稅），差額為正才需補繳。' : '基本所得額未超過 750 萬免稅額，通常不需繳基本稅額。') : '海外所得全年合計未達 100 萬元者免計入基本所得額。'}美股已實現損失只能抵同年度海外財產交易所得。</div></div></div>
+      ${this.osHtml(r, kv, N)}
       ${divs.length ? `<div class="card" style="margin-top:12px"><h2>台股配息明細（對照扣繳憑單）</h2><div class="small muted" style="margin-bottom:6px">點選列可依收益分配通知書修改配息組成；點代號開個股頁。</div><div class="scroll-x"><table class="tbl"><thead><tr><th style="text-align:left">股票</th><th>類別</th><th>次數</th><th>配息總額</th>${TAXI.keys.map((k) => `<th>${esc(taxCodeName(k))}</th>`).join('')}<th>二代健保</th></tr></thead><tbody>
         ${divs.map((d) => `<tr class="click" data-tcs="${esc(d.s)}"><td class="nm" style="text-align:left"><a href="#/s/${encodeURIComponent(d.s)}" data-stop>${esc(D.name(d.s))}</a> <span class="muted small num">${esc(d.s)}</span>${d.custom ? ' <span class="small" style="color:var(--primary)">自訂</span>' : ''}</td><td>${esc(TAX_KINDS[d.kind][0])}</td><td class="num">${d.n}</td><td class="num">${N(d.g)}</td>${TAXI.keys.map((k) => `<td class="num">${d.parts[k] >= 0.5 ? N(d.parts[k]) : '—'}</td>`).join('')}<td class="num">${d.nhi ? N(d.nhi) : '—'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${syms.length ? `<div class="card" style="margin-top:12px"><h2>個股已實現損益</h2><div class="list">${syms.map(([sy, v]) => `<div class="it" data-go="#/s/${encodeURIComponent(sy)}"><div class="l"><div class="t1">${esc(D.name(sy))} <span class="muted small num">${esc(sy)}</span></div></div><div class="r num ${cls(v)}">${fmtSigned(v)}</div></div>`).join('')}</div></div>` : ''}
@@ -7225,16 +7377,19 @@ VIEWS.tax = {
     $$('[data-tr]').forEach((b) => b.onclick = () => { S.pref.taxRate = +b.dataset.tr; savePref(); this.fill(); });
     $$('[data-tcs]', $('#dyn')).forEach((x) => x.onclick = async (e) => { if (e.target.closest('[data-stop]')) return; if (await taxCompModal(x.dataset.tcs)) this.fill(); });
     if ($('#txBank')) $('#txBank').onchange = () => { S.pref.taxBankInt = Math.max(0, parseFloat($('#txBank').value) || 0); savePref(); this.fill(); };
+    $$('[data-tp]', $('#dyn')).forEach((x) => x.onchange = () => { const v = x.value.trim(); S.pref[x.dataset.tp] = v === '' ? '' : Math.max(0, parseFloat(v) || 0); savePref(); this.fill(); });
+    if ($('#txMore')) $('#txMore').onclick = () => { S.pref.taxMore = !S.pref.taxMore; savePref(); this.fill(); };
     $$('[data-go]', $('#dyn')).forEach((x) => x.onclick = () => { location.hash = x.dataset.go; });
   },
   csv() {
-    const r = taxReport(this.year); const m = taxCompare(r.dTaxable, this.rate()); const a = r.amt; const R = Math.round;
+    const r = taxReport(this.year); const m = taxCompare(r.dTaxable, this.rate()); const a = r.amt; const af = taxAmtFull(taxAmtIn(r)); const R = Math.round;
     const rows = [['項目', '金額（TWD）'], [r.year + ' 台股已實現損益', R(r.rTw)], [r.year + ' 美股已實現損益', R(r.rUs)], ['台股配息總額', R(r.dGross)],
       ...TAXI.keys.map((k) => { const i = TAXI.info[k]; return [(i[0] === '—' ? '' : i[0] + ' ') + i[1] + '（' + i[2] + '）', R(r.inc.byCode[k])]; }), ['二代健保計費所得（54C＋5A）', R(r.inc.nhiBase)],
       ['其他存款利息（自填）', R(taxBankInt())], ['儲蓄投資特別扣除額（上限 27 萬，估）', R(r.inc.savingUsed)], ['扣除後應稅利息（估）', R(r.inc.interestTaxable)], ['54C 股利所得（應稅部分，估）', R(r.dTaxable)],
       ['可抵減稅額（8.5%，上限 8 萬，估）', R(m.credit)], ['二代健保補充保費', R(r.nhi)], ['國內 ETF 海外所得配息', R(r.dOverseas)], ['美股股息（稅前）', R(r.usGross)], ['美股預扣稅 30%', R(r.usWh)],
       ['海外所得合計（估）', R(a.overseas)], [`合併計稅：股利稅額增減（邊際稅率 ${R(m.rate * 100)}%，估）`, R(m.combined)], ['分開計稅：股利稅額 28%（估）', R(m.separate)],
-      ['計入基本所得額的海外所得（估）', R(a.included)], ['基本稅額上限（估，未扣一般所得稅額）', R(a.maxTax)], ['手續費', R(r.fees)], ['交易稅', R(r.taxes)], [],
+      ['其他海外所得（自填）', R(taxPrefN('taxOsOther') || 0)], ['計入基本所得額的海外所得（估）', R(af.included)], ['基本所得額（估）', R(af.basicIncome)], ['基本稅額（估）', R(af.basicTax)],
+      ['一般所得稅額（估）', R(af.regularTax)], ['國外已納稅額可扣抵（估）', R(af.credit)], ['最低稅負制應補繳（估）', R(af.due)], ['手續費', R(r.fees)], ['交易稅', R(r.taxes)], [],
       ['台股配息明細'], ['代號', '配息總額', '54C', '5A', '76W', '選擇權權利金', '收益平準金', '境外所得', '二代健保'], ...Object.values(r.divs).map((d) => [d.s, R(d.g), ...TAXI.keys.map((k) => R(d.parts[k] || 0)), R(d.nhi)]), [],
       ['個股已實現損益'], ['代號', '金額（TWD）'], ...Object.entries(r.bySym).map(([sy, v]) => [sy, R(v)]), [], ['本表依交易紀錄估算，僅供報稅參考，請以券商與國稅局資料為準。']];
     download(`CETFTW-${r.year}年度報稅.csv`, rows.map((x) => x.map(csvCell).join(',')).join('\n'));
