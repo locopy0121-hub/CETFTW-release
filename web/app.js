@@ -978,20 +978,35 @@ function macdArr(c) { const e12 = ema(c, 12), e26 = ema(c, 26); const dif = c.ma
 /** 圖表縮放與平移：滑鼠滾輪縮放（以游標位置為中心）、拖曳平移、雙擊還原；觸控雙指縮放、單指拖曳 */
 function chartZoom(cv, wrap, n, def, geo, redraw) {
   const z = wrap._z; const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const minN = Math.min(n, 10);
+  const minN = Math.min(n, 5);
   const apply = (count, anchorFrac) => {
     const from = n - z.count - z.off; const anchor = from + anchorFrac * z.count;
     const nc = clamp(Math.round(count), minN, n); z.count = nc; z.off = clamp(Math.round(n - (anchor - anchorFrac * nc) - nc), 0, n - nc); redraw();
   };
-  wrap._zoom = (f) => { if (f === 0) { z.count = def; z.off = 0; redraw(); } else apply(z.count * f, 1); };
+  const resetY = () => { z.py = 1; z.pyo = 0; };
+  wrap._zoom = (f) => { if (f === 0) { z.count = def; z.off = 0; resetY(); redraw(); } else apply(z.count * f, 1); };
   const frac = (clientX) => { const r = cv.getBoundingClientRect(); return clamp((clientX - r.left - geo.padL) / geo.w, 0, 1); };
-  cv.onwheel = (e) => { e.preventDefault(); apply(z.count * (e.deltaY > 0 ? 1.15 : 1 / 1.15), frac(e.clientX)); };
-  cv.ondblclick = () => { if (DRW.on && wrap._drwSym) return; z.count = def; z.off = 0; redraw(); };
+  // 價格軸（右側刻度欄、主圖高度內）：只有 drawChart 提供 geo.yz
+  cv._geo = geo;
+  const onAxis = (e) => { const Y = geo.yz; if (!Y) return false; const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; return mx > Y.W - Y.padR && my >= Y.top && my <= Y.top + Y.mainH; };
+  const wd = (e) => clamp(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY, -60, 60);
+  cv.onwheel = (e) => {
+    e.preventDefault();
+    if ((e.ctrlKey || e.metaKey) && geo.chH) return geo.chH(Math.exp(-wd(e) * 0.0025)); // 畫布高度（觸控板雙指縮放也會帶 ctrlKey）
+    if (onAxis(e)) { z.py = clamp((z.py || 1) * Math.exp(wd(e) * 0.004), 0.08, 8); redraw(); return; } // 價格範圍
+    apply(z.count * (e.deltaY > 0 ? 1.15 : 1 / 1.15), frac(e.clientX));
+  };
+  cv.ondblclick = (e) => { if (onAxis(e)) { resetY(); redraw(); return; } if (DRW.on && wrap._drwSym) return; z.count = def; z.off = 0; resetY(); redraw(); };
+  if (!cv._axHov) { cv._axHov = 1; cv.addEventListener('mousemove', (e) => { const G = cv._geo, Y = G && G.yz; if (!Y || e.buttons) return; const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const on = mx > Y.W - Y.padR && my >= Y.top && my <= Y.top + Y.mainH; if (on) cv.style.cursor = 'ns-resize'; else if (cv.style.cursor === 'ns-resize') cv.style.cursor = ''; }); }
   cv.onmousedown = (e) => {
-    if (e.button !== 0) return; const x0 = e.clientX, off0 = z.off; let moved = false; cv.style.cursor = 'grabbing';
-    const mv = (ev) => { const d = Math.round((ev.clientX - x0) / (geo.w / z.count)); if (d) moved = true; const nv = clamp(off0 + d, 0, n - z.count); if (nv !== z.off) { z.off = nv; redraw(); } };
-    const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); cv.style.cursor = ''; };
-    window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+    if (e.button !== 0) return; const x0 = e.clientX, y0 = e.clientY, off0 = z.off, Y = geo.yz;
+    const drag = (mv) => { const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); cv.style.cursor = ''; }; window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up); };
+    if (onAxis(e)) { const p0 = z.py || 1; cv.style.cursor = 'ns-resize'; drag((ev) => { z.py = clamp(p0 * Math.exp((ev.clientY - y0) / 160), 0.08, 8); redraw(); }); return; } // 拖曳價格軸：往下拉放寬、往上推拉近
+    const yo0 = z.pyo || 0, vz = !!(Y && ((z.py || 1) !== 1 || yo0)); cv.style.cursor = 'grabbing';
+    drag((ev) => { let ch = false; const d = Math.round((ev.clientX - x0) / (geo.w / z.count)); const nv = clamp(off0 + d, 0, n - z.count); if (nv !== z.off) { z.off = nv; ch = true; }
+      if (vz) { const v = yo0 + (ev.clientY - y0) / Y.mainH * (z.py || 1); if (v !== z.pyo) { z.pyo = v; ch = true; } } // 價格已縮放：可上下拖曳
+      if (ch) redraw(); });
   };
   let t0 = null;
   cv.ontouchstart = (e) => { if (wrap._drwBusy) { t0 = null; return; } if (e.touches.length === 2) { t0 = { d: Math.abs(e.touches[0].clientX - e.touches[1].clientX) || 1, c: z.count, f: frac((e.touches[0].clientX + e.touches[1].clientX) / 2) }; } else if (e.touches.length === 1) t0 = { x: e.touches[0].clientX, off: z.off }; };
@@ -1001,6 +1016,30 @@ function chartZoom(cv, wrap, n, def, geo, redraw) {
     else if (e.touches.length === 1 && t0.x != null) { const dd = Math.round((e.touches[0].clientX - t0.x) / (geo.w / z.count)); if (Math.abs(e.touches[0].clientX - t0.x) > 8) e.preventDefault(); const nv = clamp(t0.off + dd, 0, n - z.count); if (nv !== z.off) { z.off = nv; redraw(); } }
   };
   cv.ontouchend = () => { t0 = null; };
+}
+/** 圖表畫布高度倍率（S.pref.chH：{圖表鍵: 倍率}，0.6～3，1＝原高度）；鍵＝容器 id，個股／指數主圖為 main */
+function chScale(k) { const v = S.pref.chH && S.pref.chH[k]; return v >= 0.6 && v <= 3 ? v : 1; }
+function chSetScale(k, v, noSave) { const c = S.pref.chH && typeof S.pref.chH === 'object' ? S.pref.chH : (S.pref.chH = {}); v = Math.max(0.6, Math.min(3, v || 1));
+  if (Math.abs(v - 1) < 0.02) delete c[k]; else c[k] = +v.toFixed(3); if (!noSave) { clearTimeout(chSetScale._t); chSetScale._t = setTimeout(savePref, 500); } }
+/** 依倍率調整並重畫（工具列按鈕用；重畫目前這張圖） */
+function chResize(wrap, f) { if (!wrap) return; if (document.fullscreenElement && document.fullscreenElement.contains(wrap)) return toast('全螢幕時圖表已填滿視窗');
+  const k = wrap.id || 'main', v = chScale(k) * f; chSetScale(k, v); if (wrap._redraw) wrap._redraw(); toast('畫布高度 ' + Math.round(chScale(k) * 100) + '%', 1200); }
+/** 圖表下緣拖曳把手：上下拖曳調整畫布高度，雙擊回原高度；全螢幕時隱藏 */
+function chResizer(wrap, key, redraw) {
+  let h = wrap.querySelector(':scope > .chrs');
+  if (!key) { if (h) h.style.display = 'none'; return; }
+  if (!document.getElementById('chrsCss')) { const el = document.createElement('style'); el.id = 'chrsCss';
+    el.textContent = '.chart-wrap .chrs{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);width:64px;height:16px;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center;z-index:3}'
+      + '.chart-wrap .chrs::before{content:"";width:40px;height:4px;border-radius:3px;background:var(--border);transition:background .15s}.chart-wrap .chrs:hover::before,.chart-wrap .chrs.on::before{background:var(--primary)}';
+    document.head.appendChild(el); }
+  if (!h) { h = document.createElement('div'); h.className = 'chrs'; h.title = '上下拖曳調整圖表高度（也可 Ctrl＋滾輪）・雙擊回原高度'; wrap.appendChild(h);
+    h.addEventListener('pointerdown', (e) => { if (e.button > 0) return; e.preventDefault(); e.stopPropagation(); const k = h._key, y0 = e.clientY, s0 = chScale(k), cv = wrap.querySelector('canvas'), h0 = (cv && cv.clientHeight) || 360; let raf = 0;
+      try { h.setPointerCapture(e.pointerId); } catch (er) {} h.classList.add('on');
+      const mv = (ev) => { chSetScale(k, s0 * (h0 + ev.clientY - y0) / h0, true); if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (h._redraw) h._redraw(); }); };
+      const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); h.classList.remove('on'); chSetScale(k, chScale(k)); };
+      h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up); });
+    h.addEventListener('dblclick', (e) => { e.stopPropagation(); chSetScale(h._key, 1); if (h._redraw) h._redraw(); }); }
+  h.style.display = ''; h._key = key; h._redraw = redraw;
 }
 /** 畫布解析度：裝置像素比 × 雙指放大倍率（最多 4 倍），放大後重畫才不會模糊 */
 function pxRatio() { const z = (window.visualViewport && window.visualViewport.scale) || 1; return Math.min(4, (window.devicePixelRatio || 1) * Math.max(1, z)); }
@@ -1028,12 +1067,13 @@ function xhair(wrap, cv, H) {
 }
 function zoomState(wrap, key, def, n) {
   if (wrap._key !== key || !wrap._z) { wrap._key = key; wrap._z = { count: def, off: 0 }; }
-  const z = wrap._z; z.count = Math.max(Math.min(n, 10), Math.min(n, z.count)); z.off = Math.max(0, Math.min(n - z.count, z.off)); return z;
+  const z = wrap._z; z.count = Math.max(Math.min(n, 5), Math.min(n, z.count)); z.off = Math.max(0, Math.min(n - z.count, z.off)); return z;
 }
 function drawChart(wrap, bars, opt) {
   wrap._redraw = () => drawChart(wrap, bars, opt);
   const cv = wrap.querySelector('canvas'); const tip = wrap.querySelector('.chart-tip');
-  const W = wrap.clientWidth; const subOn = !!opt.sub; const H = opt.H || (subOn ? 460 : 360);
+  const W = wrap.clientWidth; const subOn = !!opt.sub; const fsOn = !!(document.fullscreenElement && document.fullscreenElement.contains(wrap)); const hk = opt.hk || wrap.id || 'main';
+  const H = Math.max(subOn ? 330 : 200, Math.round((opt.H || (subOn ? 460 : 360)) * (fsOn ? 1 : chScale(hk))));
   const dpr = pxRatio(); cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
   const g = cv.getContext('2d'); g.scale(dpr, dpr);
   const UP = css('--up'), DN = css('--down'), GRID = css('--grid'), TXT = css('--muted');
@@ -1054,6 +1094,9 @@ function drawChart(wrap, bars, opt) {
   (opt.levels || []).forEach((l) => { hi = Math.max(hi, l.v); lo = Math.min(lo, l.v); });
   if (OV) OV.prices.forEach((v) => { if (v > 0 && isFinite(v)) { hi = Math.max(hi, v); lo = Math.min(lo, v); } });
   const pad = (hi - lo) * (opt.overlay ? 0.1 : 0.06) || 1; hi += pad; lo -= pad;
+  // 價格軸縮放（z.py 倍率、z.pyo 位移＝自動範圍的比例）；縮放後主圖內容裁在主圖範圍內
+  const yz = z.py || 1, yo = z.pyo || 0, zc = !opt.intraday && (yz !== 1 || !!yo);
+  if (zc) { const mid = (hi + lo) / 2 + yo * (hi - lo), half = (hi - lo) / 2 * yz; hi = mid + half; lo = mid - half; }
   const y = (v) => top + (hi - v) / (hi - lo) * mainH;
   const x = (i) => padL + i * cw + cw / 2;
   g.clearRect(0, 0, W, H); g.font = '11px sans-serif'; g.textBaseline = 'middle';
@@ -1068,6 +1111,7 @@ function drawChart(wrap, bars, opt) {
   vis.forEach((b, i) => {
     const prevC = from + i > 0 ? bars[from + i - 1].c : b.o; const up = b.c > b.o || (b.c === b.o && b.c >= prevC); g.strokeStyle = g.fillStyle = up ? UP : DN;
     const bw = Math.max(1, cw * 0.65);
+    if (zc) clipMain();
     if (ty === 'candle') {
       g.beginPath(); g.moveTo(x(i), y(b.h)); g.lineTo(x(i), y(b.l)); g.stroke();
       const y1 = y(Math.max(b.o, b.c)), y2 = y(Math.min(b.o, b.c)); g.fillRect(x(i) - bw / 2, y1, bw, Math.max(1, y2 - y1));
@@ -1075,9 +1119,11 @@ function drawChart(wrap, bars, opt) {
       // 美國線：高低直線＋左側開盤、右側收盤
       const tk = Math.max(2, cw * 0.35); g.lineWidth = Math.max(1, Math.min(2, cw / 5)); g.beginPath(); g.moveTo(x(i), y(b.h)); g.lineTo(x(i), y(b.l)); g.moveTo(x(i) - tk, y(b.o)); g.lineTo(x(i), y(b.o)); g.moveTo(x(i), y(b.c)); g.lineTo(x(i) + tk, y(b.c)); g.stroke(); g.lineWidth = 1;
     }
+    if (zc) g.restore();
     // 成交量
     const vh = vmax ? (b.v || 0) / vmax * volH : 0; g.globalAlpha = 0.55; g.fillRect(x(i) - bw / 2, volTop + volH - vh, bw, vh); g.globalAlpha = 1;
   });
+  if (zc) clipMain();
   if (ty === 'line' || ty === 'area') {
     const last = vis[vis.length - 1], first = vis[0]; const col = opt.base ? (last.c >= opt.base ? UP : DN) : last.c >= first.c ? UP : DN;
     g.beginPath(); vis.forEach((b, i) => (i ? g.lineTo(x(i), y(b.c)) : g.moveTo(x(i), y(b.c)))); g.strokeStyle = col; g.lineWidth = 1.8; g.stroke(); g.lineWidth = 1;
@@ -1098,6 +1144,7 @@ function drawChart(wrap, bars, opt) {
     vis.forEach((_, i) => { const v = ma[p][from + i]; if (v == null) return; if (!st) { g.moveTo(x(i), y(v)); st = true; } else g.lineTo(x(i), y(v)); });
     g.stroke();
   });
+  if (zc) g.restore();
   // 交易計畫：進場／停損／目標線、型態線段與標記、右側價位標籤
   if (OV) { clipMain(); drawOverlayLines(g, OV, ox, y, cw, W - padR, css('--text'), TXT); g.restore();
     const used = []; [['目標', OV.target, PLAN_C.target], ['進場', OV.entry, css('--text2') || '#888'], ['停損', OV.stop, PLAN_C.risk]].sort((a, b) => y(a[1]) - y(b[1])).forEach(([t, v, col]) => {
@@ -1107,7 +1154,7 @@ function drawChart(wrap, bars, opt) {
   // 持股均價線
   if (opt.avg) { const yy = y(opt.avg); if (yy > top && yy < top + mainH) { g.strokeStyle = '#10b981'; g.setLineDash([6, 4]); g.lineWidth = 1.2; g.beginPath(); g.moveTo(padL, yy); g.lineTo(W - padR, yy); g.stroke(); g.setLineDash([]);
     g.fillStyle = '#10b981'; g.fillRect(W - padR + 1, yy - 8, padR - 2, 16); g.fillStyle = '#fff'; g.fillText('均 ' + fmtPx(opt.avg), W - padR + 3, yy); } }
-  if (opt.levels) drawLevels(g, opt.levels, y, padL, W, padR, top, mainH);
+  if (opt.levels) { if (zc) clipMain(); drawLevels(g, opt.levels, y, padL, W, padR, top, mainH); if (zc) g.restore(); }
   // K 棒型態標記
   const marks = {};
   if (opt.pats) { const ab = avgBodyOf(bars, n); let lastI = -9, lastDir = 0; vis.forEach((b, i) => { const ps = patAt(bars, from + i, ab); if (!ps.length) return; marks[i] = ps;
@@ -1150,8 +1197,10 @@ function drawChart(wrap, bars, opt) {
     xh.draw(x(i), my, yl, vis[i].d, padR, H - 16); };
   cv.onmousemove = move; cv.onclick = move;
   cv.onmouseleave = () => { tip.innerHTML = info(vis.length - 1); xh.clear(); };
-  chartZoom(cv, wrap, n, def, { padL, w: W - padL - padR }, () => drawChart(wrap, bars, opt));
-  const zi = wrap.parentElement && wrap.parentElement.querySelector('.zinfo'); if (zi) zi.textContent = z.count !== def || z.off ? `顯示 ${vis.length} 根（${vis[0].d} ～ ${vis[vis.length - 1].d}）` : '';
+  chartZoom(cv, wrap, n, def, { padL, w: W - padL - padR, yz: opt.intraday ? null : { top, mainH, padR, W },
+    chH: fsOn ? null : (f) => { chSetScale(hk, chScale(hk) * f); drawChart(wrap, bars, opt); } }, () => drawChart(wrap, bars, opt));
+  chResizer(wrap, fsOn ? null : hk, () => drawChart(wrap, bars, opt));
+  const zi = wrap.parentElement && wrap.parentElement.querySelector('.zinfo'); if (zi) zi.textContent = z.count !== def || z.off ? `顯示 ${vis.length} 根（${vis[0].d} ～ ${vis[vis.length - 1].d}）` : ''; if (zi && zc) zi.textContent += '　價格軸已縮放（雙擊價格軸還原）';
   // 畫線工具：輸出座標對應（日／週 K），重畫疊層
   wrap._map = opt.intraday ? null : { bars, from, cw, top, mainH, padL, padR, W, H, hi, lo, weekly: !!opt.weekly };
   if (wrap._drwSym || wrap.querySelector('canvas.drw')) drwRender(wrap);
@@ -1675,7 +1724,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"211d6ef","at":"2026-12-10 21:51"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"9bbe58d","at":"2026-12-10 22:02"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2952,9 +3001,9 @@ VIEWS.s = {
       ${(S.pref.stabL || {}).pos === 'top' ? stabBar(this) : ''}
       <div class="card" style="margin-top:12px"><div class="row wrap" style="margin-bottom:8px"><div class="seg" id="rg" style="flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none">${Object.keys(RANGES).map((k) => `<button data-r="${k}" class="${S.pref.range === k ? 'on' : ''}" style="white-space:nowrap;flex:none;padding:6px 10px">${RANGE_N[k]}</button>`).join('')}<button data-r="C" class="${S.pref.range === 'C' ? 'on' : ''}" title="自訂區間" style="white-space:nowrap;flex:none;padding:6px 10px">${S.pref.rcDays ? '自訂 ' + rcLabel(S.pref.rcDays) : '自訂…'}</button></div>
         <div class="seg" id="ctp">${CTYPES.map(([k, n]) => `<button data-ct="${k}" class="${(S.pref.ctype || 'candle') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-        <span class="sp"></span><button class="btn sm ${S.pref.boll ? 'primary' : ''}" id="boll">布林通道</button><a class="btn sm" href="#/compare/${sym}">比較</a><span class="seg" id="kopt"><button id="kpat" class="${S.pref.kpat !== false ? 'on' : ''}" title="在 K 線上標示型態">型態</button><button id="kavg" class="${S.pref.kavg !== false ? 'on' : ''}" title="顯示我的持股均價線">均價</button><button id="kxh" class="${S.pref.xh !== false ? 'on' : ''}" title="顯示十字線（價格與日期）">十字</button><button id="kma" title="設定均線週期">均線</button><button id="kdrw" class="${DRW.on ? 'on' : ''}" title="畫線工具（趨勢線、水平線、通道、斐波那契、測量…）">✎ 畫線</button><button id="kfs" title="全螢幕">⛶</button><button id="kpng" title="下載圖表圖片">⤓</button></span><span class="seg" id="zm" title="滑鼠滾輪縮放、拖曳平移、雙擊還原"><button data-z="0.7">＋</button><button data-z="1.4">－</button><button data-z="0">還原</button></span>
+        <span class="sp"></span><button class="btn sm ${S.pref.boll ? 'primary' : ''}" id="boll">布林通道</button><a class="btn sm" href="#/compare/${sym}">比較</a><span class="seg" id="kopt"><button id="kpat" class="${S.pref.kpat !== false ? 'on' : ''}" title="在 K 線上標示型態">型態</button><button id="kavg" class="${S.pref.kavg !== false ? 'on' : ''}" title="顯示我的持股均價線">均價</button><button id="kxh" class="${S.pref.xh !== false ? 'on' : ''}" title="顯示十字線（價格與日期）">十字</button><button id="kma" title="設定均線週期">均線</button><button id="kdrw" class="${DRW.on ? 'on' : ''}" title="畫線工具（趨勢線、水平線、通道、斐波那契、測量…）">✎ 畫線</button><button id="kfs" title="全螢幕">⛶</button><button id="kpng" title="下載圖表圖片">⤓</button></span><span class="seg" id="zm" title="滑鼠滾輪縮放、拖曳平移、雙擊還原"><button data-z="0.7">＋</button><button data-z="1.4">－</button><button data-z="0">還原</button><button data-h="1.15" title="畫布加高（Ctrl＋滾輪、拖曳圖表下緣把手）">⇕＋</button><button data-h="0.87" title="畫布減高">⇕－</button></span>
         <div class="seg" id="sb">${['KD', 'RSI', 'MACD'].map((k) => `<button data-s="${k}" class="${S.pref.sub === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
-        <div id="drwBar"></div><div class="chart-wrap"><canvas></canvas><div class="chart-tip"></div></div><div class="row between small muted" style="margin-top:4px"><span id="cmsg"></span><span class="zinfo"></span><span class="d-only">滾輪縮放 · 拖曳平移 · 雙擊還原</span></div></div>
+        <div id="drwBar"></div><div class="chart-wrap"><canvas></canvas><div class="chart-tip"></div></div><div class="row between small muted" style="margin-top:10px"><span id="cmsg"></span><span class="zinfo"></span><span class="d-only">滾輪縮放 K 棒 · Ctrl＋滾輪或拖曳下緣調整畫布高度 · 價格軸滾輪／拖曳縮放價格 · 拖曳平移 · 雙擊還原</span></div></div>
       <div id="kfxC" style="margin-top:12px"></div>
       ${(S.pref.stabL || {}).pos === 'top' ? '' : stabBar(this)}
       <div id="si" class="grid g2 stack" style="margin-top:12px"></div>`;
@@ -2979,6 +3028,7 @@ VIEWS.s = {
     $$('[data-s]', $('#sb')).forEach((b) => b.onclick = () => { S.pref.sub = b.dataset.s; savePref(); $$('[data-s]', $('#sb')).forEach((x) => x.classList.toggle('on', x === b)); this.chart(); });
     $('#boll').onclick = () => { if (!can('CHART')) return toast('布林通道為會員功能（進階圖表）'); S.pref.boll = !S.pref.boll; savePref(); $('#boll').classList.toggle('primary', S.pref.boll); this.chart(); };
     $$('[data-z]', $('#zm')).forEach((b) => b.onclick = () => { const w = $('.chart-wrap'); if (w._zoom) w._zoom(+b.dataset.z); });
+    $$('[data-h]', $('#zm')).forEach((b) => b.onclick = () => chResize($('.chart-wrap'), +b.dataset.h));
     $('#kpat').onclick = () => { S.pref.kpat = S.pref.kpat === false; savePref(); $('#kpat').classList.toggle('on', S.pref.kpat !== false); this.chart(); };
     $('#kxh').onclick = () => { S.pref.xh = S.pref.xh === false; savePref(); $('#kxh').classList.toggle('on', S.pref.xh !== false); toast(S.pref.xh !== false ? '已開啟十字線（所有圖表）' : '已關閉十字線'); };
     $('#kavg').onclick = () => { S.pref.kavg = S.pref.kavg === false; savePref(); $('#kavg').classList.toggle('on', S.pref.kavg !== false); this.chart(); };
@@ -4197,7 +4247,7 @@ VIEWS.ix = {
       <div class="card" style="margin-top:12px"><div class="row wrap" style="margin-bottom:8px;gap:8px"><div class="seg" id="rg" style="flex-wrap:wrap">${Object.keys(RANGES).map((k) => `<button data-r="${k}" class="${(S.pref.ixRange || '1Y') === k ? 'on' : ''}">${RANGE_N[k]}</button>`).join('')}</div>
         <div class="seg" id="ctp">${CTYPES.map(([k, n]) => `<button data-ct="${k}" class="${(S.pref.ixType || 'line') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
         <span class="sp"></span><div class="seg" id="sb">${['KD', 'RSI', 'MACD'].map((k) => `<button data-s="${k}" class="${S.pref.ixSub === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
-        <div class="chart-wrap"><canvas></canvas><div class="chart-tip"></div></div><div class="row between small muted" style="margin-top:4px"><span id="cmsg"></span><span class="zinfo"></span><span class="d-only">滾輪縮放 · 拖曳平移 · 雙擊還原</span></div></div>
+        <div class="chart-wrap"><canvas></canvas><div class="chart-tip"></div></div><div class="row between small muted" style="margin-top:10px"><span id="cmsg"></span><span class="zinfo"></span><span class="d-only">滾輪縮放 K 棒 · Ctrl＋滾輪或拖曳下緣調整畫布高度 · 價格軸滾輪／拖曳縮放價格 · 拖曳平移 · 雙擊還原</span></div></div>
       <div id="ixs" class="grid g2 stack" style="margin-top:12px"></div>`;
   },
   bind() {
