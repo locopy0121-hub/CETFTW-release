@@ -473,7 +473,7 @@ const MIS = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?json=1&delay=0&e
 const YC = 'https://query1.finance.yahoo.com/v8/finance/chart/';
 // ───────── 台指期／小台指（網頁版）：富果期權 API，瀏覽器以使用者的富果金鑰直連（金鑰不經本站）；與 App FutStream 同規則 ─────────
 // 代號用 TXF=F／MXF=F（含「=」，沿用指數／期貨在各頁的排除規則，不會被當成美股）；近月＝結算日（每月第三個週三）13:30 後換下個月
-const FUT_SYM = { 'TXF=F': ['TXF', '台指期（近月）'], 'MXF=F': ['MXF', '小台指（近月）'], 'EXF=F': ['EXF', '電子期（近月）'], 'FXF=F': ['FXF', '金融期（近月）'] };
+const FUT_SYM = { 'TXF=F': ['TXF', '台指期（近月）'], 'MXF=F': ['MXF', '小台指（近月）'], 'EXF=F': ['EXF', '電子期（近月）'], 'FXF=F': ['FXF', '金融期（近月）'], 'TXFP=F': ['TXF', '台指期盤後（近月）', 1], 'MXFP=F': ['MXF', '小台指盤後（近月）', 1] }; // 第 3 欄 1＝固定盤後時段（玩股網 WTXP&）
 const FUT = { c: {}, p: {}, q: {}, err: '', warned: false };
 function futNearMonth(p, now = Date.now()) {
   const t = new Date(now + 8 * 3600e3); let y = t.getUTCFullYear(), m = t.getUTCMonth();
@@ -505,11 +505,11 @@ function futChart(sym, range, interval, ttl) { // 同一查詢進行中時共用
 function futQuote(con, sq, key) { const k = con + sq, h = FUT.q[k]; if (h && Date.now() - h.at < 10000) return h.p;
   const p = futGet('intraday/quote/' + con + sq, key).catch((e) => { if (/方案|金鑰/.test(e.message)) throw e; return null; }); FUT.q[k] = { at: Date.now(), p }; p.catch(() => { delete FUT.q[k]; }); return p; }
 async function futChart0(sym, range, interval, ck, hit) {
-  const [p, nm] = FUT_SYM[sym];
+  const [p, nm, ahOnly] = FUT_SYM[sym];
   const key = await aiKeyGet('fugle');
   if (!key) { FUT.err = '台指期需要富果金鑰：請到「設定 › 即時行情」填入（需支援期貨的方案）'; futWarn(); return null; }
   try {
-    const sess = futSession(), after = sess === 'AFTERHOURS', con = futNearMonth(p), sq = after ? '?session=afterhours' : '';
+    const sess = futSession(), after = !!ahOnly || sess === 'AFTERHOURS', con = futNearMonth(p), sq = after ? '?session=afterhours' : '';
     const qt = await futQuote(con, sq, key);
     const num = (o, k) => (o && o[k] > 0 ? +o[k] : null); const tot = (qt && qt.total) || {};
     const meta = { symbol: sym, shortName: nm + ' ' + con, instrumentType: 'FUTURE', currency: 'TWD', exchangeName: 'TAIFEX', currentTradingPeriod: {},
@@ -525,7 +525,7 @@ async function futChart0(sym, range, interval, ck, hit) {
       const days = { '5d': 8, '1mo': 32, '3mo': 95, '6mo': 186, '1y': 368, '2y': 733, '5y': 1828, '10y': 3655 }[range] || Math.round((Date.now() - Date.UTC(2010, 0, 4)) / 864e5);
       const tf = interval === '1wk' ? 'W' : interval === '1mo' ? 'M' : 'D', end = Date.now(), start = end - days * 864e5, segs = [];
       for (let a = start; a < end; a += 360 * 864e5) segs.push([a, Math.min(end, a + 359 * 864e5)]);
-      const parts = []; for (let i = 0; i < segs.length; i += 4) parts.push(...await Promise.all(segs.slice(i, i + 4).map(([a, b]) => futGet('historical/candles/' + p + '?timeframe=' + tf + '&sort=asc&from=' + futYmd(a) + '&to=' + futYmd(b), key).catch((e) => { if (/方案|金鑰|頻繁/.test(e.message)) throw e; return null; }))));
+      const parts = []; for (let i = 0; i < segs.length; i += 4) parts.push(...await Promise.all(segs.slice(i, i + 4).map(([a, b]) => futGet('historical/candles/' + p + '?timeframe=' + tf + '&sort=asc&from=' + futYmd(a) + '&to=' + futYmd(b) + (ahOnly ? '&afterhours=true' : ''), key).catch((e) => { if (/方案|金鑰|頻繁/.test(e.message)) throw e; return ahOnly ? futGet('historical/candles/' + p + '?timeframe=' + tf + '&sort=asc&from=' + futYmd(a) + '&to=' + futYmd(b), key).catch(() => null) : null; }))));
       const seen = new Set(); parts.forEach((j) => ((j && j.data) || []).forEach((x) => { if (x && x.date && !seen.has(x.date)) { seen.add(x.date); rows.push(x); } }));
       rows.sort((a, b) => (a.date < b.date ? -1 : 1));
     }
@@ -539,7 +539,8 @@ async function futChart0(sym, range, interval, ck, hit) {
 }
 function futWarn() { if (FUT.warned || !FUT.err) return; FUT.warned = true; toast(FUT.err, 5000); }
 /** 搜尋別名：黃金、原油等國際商品（Yahoo 期貨代號）與台指期；名稱或關鍵字含輸入文字即列出 */
-const SYM_ALIAS = [['TXF=F', '台指期（近月）', '台指期 台期指 台指 大台 期貨 TX TXF'], ['MXF=F', '小台指（近月）', '小台指 小台 期貨 MTX MXF'], ['EXF=F', '電子期（近月）', '電子期 電子期貨 期貨 TE EXF'], ['FXF=F', '金融期（近月）', '金融期 金融期貨 期貨 TF FXF'],
+const SYM_ALIAS = [['TXF=F', '台指期（近月）', '台指期 台期指 台指 大台 期貨 TX TXF WTX&'], ['TXFP=F', '台指期盤後（近月）', '台指期盤後 台指期夜盤 台指盤後 台指夜盤 夜盤 盤後 期貨 WTXP& TXFP'],
+  ['MXF=F', '小台指（近月）', '小台指 小台 期貨 MTX MXF WMT&'], ['MXFP=F', '小台指盤後（近月）', '小台指盤後 小台盤後 小台夜盤 夜盤 盤後 期貨 WMTP& MXFP'], ['EXF=F', '電子期（近月）', '電子期 電子期貨 期貨 TE EXF'], ['FXF=F', '金融期（近月）', '金融期 金融期貨 期貨 TF FXF'],
   ['GC=F', '黃金期貨（COMEX）', '黃金 金價 金 GOLD XAU'], ['SI=F', '白銀期貨（COMEX）', '白銀 銀價 SILVER XAG'], ['CL=F', '原油期貨（WTI）', '原油 石油 油價 WTI OIL'],
   ['BZ=F', '布蘭特原油期貨', '布蘭特 原油 BRENT'], ['NG=F', '天然氣期貨', '天然氣 NATURAL GAS'], ['HG=F', '銅期貨', '銅 COPPER'], ['PL=F', '白金期貨', '白金 鉑 PLATINUM'],
   ['ES=F', 'S&P 500 期貨', '標普 期貨 SP500 ES'], ['NQ=F', '那斯達克期貨', '那斯達克 那指 期貨 NQ'], ['YM=F', '道瓊期貨', '道瓊 期貨 YM'], ['DX-Y.NYB', '美元指數', '美元指數 DXY'],
@@ -1803,7 +1804,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.491","sha":"4212075","at":"2026-12-10 23:33"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"cb4ed61","at":"2026-12-11 00:15"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
