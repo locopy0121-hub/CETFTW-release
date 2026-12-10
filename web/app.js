@@ -1548,7 +1548,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"7d09472","at":"2026-12-10 17:11"};
+const WEB_VER = /*WEBVER*/{"v":"v1.1.489","sha":"e3beecd","at":"2026-12-10 19:44"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -7153,19 +7153,6 @@ function taxCompare(taxable, rate) { const t = Math.max(0, taxable); const credi
   return { taxable: t, rate, credit, combined, separate, combinedBetter: combined <= separate, saving: Math.abs(combined - separate), breakEven: t > 0 ? TAXC.sep + credit / t : TAXC.sep + TAXC.credit }; }
 function taxAmt(propertyGain, otherOverseas, otherAmt = 0) { const overseas = Math.max(0, propertyGain) + Math.max(0, otherOverseas); const included = overseas >= TAXC.ovs ? overseas : 0;
   const basic = included + Math.max(0, otherAmt); const over = Math.max(0, basic - TAXC.amtEx); return { overseas, included, basic, over, maxTax: over * TAXC.amtRate }; }
-// 115 年度綜所稅級距、海外所得完整試算（與 App TaxSummary.generalTax／amtFull 同算法，案例 taxinc_cases.mjs）
-const TAX_BR = [[610000, 0.05], [1380000, 0.12], [2770000, 0.20], [5190000, 0.30], [Infinity, 0.40]]; const US_ESTATE_USD = 60000;
-function taxGeneral(net) { let left = Math.max(0, +net || 0), lo = 0, tax = 0; for (const [hi, r] of TAX_BR) { const seg = Math.min(left, hi - lo); if (seg <= 0) break; tax += seg * r; left -= seg; lo = hi; } return tax; }
-function taxAmtFull(i) {
-  const P = (v) => Math.max(0, +v || 0); const overseas = P(i.propertyGain) + P(i.usDiv) + P(i.twOs) + P(i.otherOs); const included = overseas >= TAXC.ovs ? overseas : 0;
-  const baseNo = P(i.netIncome) + P(i.otherAmt); const basic = baseNo + included; const basicTax = Math.max(0, basic - TAXC.amtEx) * TAXC.amtRate;
-  const cap = basicTax - Math.max(0, baseNo - TAXC.amtEx) * TAXC.amtRate; const credit = Math.min(P(i.foreignTax), Math.max(0, cap));
-  const reg = i.regularTax == null ? taxGeneral(i.netIncome) : i.regularTax;
-  return { overseas, included, toThreshold: Math.max(0, TAXC.ovs - overseas), basicIncome: basic, basicTax, regularTax: reg, creditCap: Math.max(0, cap), credit, due: Math.max(0, basicTax - reg - credit) };
-}
-function taxPrefN(k) { const v = S.pref[k]; return v === '' || v == null || isNaN(+v) ? null : Math.max(0, +v); }
-function taxAmtIn(r) { return { propertyGain: r.rUs, usDiv: r.usGross, twOs: r.dOverseas, otherOs: taxPrefN('taxOsOther') || 0, netIncome: taxPrefN('taxNet') || 0, regularTax: taxPrefN('taxReg'), otherAmt: taxPrefN('taxAmtOther') || 0, foreignTax: r.usWh + (taxPrefN('taxOsTax') || 0) }; }
-function taxUsSitusUsd() { return holdings().filter((h) => isUs(h.symbol)).reduce((a, h) => a + h.shares * ((S.q[h.symbol] && S.q[h.symbol].price) || h.avgCost), 0); }
 function taxBankInt() { return Math.max(0, +S.pref.taxBankInt || 0); }
 function taxReport(year) {
   const y = String(year); const lg = ledger(); const rz = (lg && lg.realizedById) || {}; const today = ymd();
@@ -7206,20 +7193,6 @@ VIEWS.tax = {
       ${kv('要報綜所稅（54C＋5A）', N(inc.div54c + inc.int5a))}${kv('停徵／非所得（76W＋選擇權＋平準金）', N(inc.exempt))}${kv('計入最低稅負制海外所得（境外＋美股）', N(inc.overseas + r.usGross))}${kv('二代健保計費所得（54C＋5A）', N(inc.nhiBase))}
       <div class="small muted">申報對照：54C 填「股利及盈餘所得」、5A 填「利息所得」；76W 資本利得與選擇權權利金屬證券（期貨）交易所得停徵、收益平準金為本金返還，均免申報；境外所得與美股股利、已實現損益合計達 100 萬才計入基本所得額。各檔比例以投信公告的收益分配組成為準。</div></div>`;
   },
-  osHtml(r, kv, N) {
-    const a = taxAmtFull(taxAmtIn(r)); const f = (k, label) => { const v = taxPrefN(k); return `<div class="field"><label>${label}</label><input data-tp="${k}" type="number" min="0" step="1" value="${v == null || (v === 0 && k !== 'taxReg') ? '' : v}"></div>`; };
-    const usd = taxUsSitusUsd(); const more = !!S.pref.taxMore;
-    return `<div class="card"><h2>海外所得（最低稅負制）</h2>${kv('美股已實現（海外財產交易所得）', fmtSigned(r.rUs), cls(r.rUs))}${r.rUs < 0 ? '<div class="small muted">損失只能抵同年度海外財產交易所得，不能抵股利或其他所得，也不能遞延，計入時以 0 計。</div>' : ''}
-      ${kv('美股股利（稅前）', N(r.usGross))}${kv('國內 ETF 配息的境外所得', N(r.dOverseas))}${f('taxOsOther', '其他海外所得（選填：海外利息、其他券商或海外帳戶）')}
-      ${kv('海外所得合計（估）', N(a.overseas), a.included > 0 ? 'up' : '')}<div class="small muted">${a.included > 0 ? '已達 100 萬元：海外所得須全數計入基本所得額，並在申報時填寫各項海外所得。' : '未達 100 萬元免計入基本所得額，距門檻還有 ' + N(a.toThreshold) + '。'}</div>
-      ${kv('美股已預扣稅（國外已納稅額）', N(r.usWh))}
-      <div style="margin:6px 0"><a href="javascript:void 0" id="txMore">${more ? '收合基本稅額試算 ▲' : '基本稅額完整試算（填綜所淨額）▼'}</a></div>
-      ${more ? `${f('taxNet', '綜合所得淨額（元）')}${f('taxReg', '一般所得稅額（留空＝依 115 年度級距估算）')}${f('taxAmtOther', '其他基本所得額項目（選填：特定保險給付、私募基金受益憑證交易所得…）')}${f('taxOsTax', '其他國外已納所得稅（選填，元）')}
-        ${kv('基本所得額', N(a.basicIncome))}${kv('基本稅額（超過 750 萬 × 20%）', N(a.basicTax))}${kv('一般所得稅額' + (taxPrefN('taxReg') == null ? '（估）' : ''), N(a.regularTax))}${kv(`國外已納稅額可扣抵（上限 ${N(a.creditCap)}）`, N(a.credit))}${kv('最低稅負制應補繳（估）', N(a.due), a.due > 0 ? 'up' : '')}
-        <div class="small muted">基本稅額 − 一般所得稅額 − 可扣抵的國外已納稅額，大於 0 才需補繳。國外已納稅額只能扣抵「因加計海外所得而增加的基本稅額」，且須附所得來源國納稅憑證並經駐外單位驗證。</div>` : ''}
-      ${usd > 0 ? kv('美股持股市值（美國遺產稅參考）', 'US$' + fmtInt(usd), usd > US_ESTATE_USD ? 'up' : '') + `<div class="small muted">${usd > US_ESTATE_USD ? '已超過 US$60,000：非美國居民持有美國股票／美國註冊 ETF，身故時超過部分可能課美國遺產稅（最高 40%），可考慮分散配置或諮詢專業人士。' : '非美國居民的美國資產超過 US$60,000 時，身故可能課美國遺產稅（美國股票與美國註冊 ETF 都算）。'}</div>` : ''}
-      <div class="small muted">美股股利預扣 30%（已簽 W-8BEN）；美國註冊債券 ETF 部分配息屬合格利息，券商可能事後退還，以年度對帳單為準。</div></div>`;
-  },
   intHtml(r, kv, N) {
     const inc = r.inc; const bank = taxBankInt(); const left = inc.interestTaxable;
     return `<div class="card"><h2>利息所得（5A）與 27 萬特別扣除額</h2>${kv('ETF 配息 5A 利息所得', N(inc.int5a))}
@@ -7242,7 +7215,9 @@ VIEWS.tax = {
         ${kv(`合併計稅（股利 × ${Math.round(m.rate * 100)}% − 抵減 ${N(m.credit)}）`, N(m.combined), m.combined < 0 ? 'up' : '')}${kv('分開計稅（股利 × 28%）', N(m.separate))}
         <div style="margin-top:6px;font-weight:700;color:var(--primary)">${m.combinedBetter ? '建議合併計稅' : '建議分開計稅'}，約可少繳 ${N(m.saving)}</div>
         <div class="small muted" style="margin-top:4px">${m.combined < 0 ? '合併計稅結果為負數：抵減稅額大於股利增加的稅額，可退稅或抵其他所得稅額。' : ''}邊際稅率超過 ${(m.breakEven * 100).toFixed(1)}% 時分開計稅較省。此為股利部分的稅額增減估算，申報時系統會自動選擇有利方式，仍以國稅局試算為準。</div></div>` : ''}
-      ${this.osHtml(r, kv, N)}
+      <div class="card"><h2>海外所得（最低稅負制）</h2>${kv('美股已實現損益', fmtSigned(r.rUs), cls(r.rUs))}${kv('美股股息（稅前）', N(r.usGross))}${kv('美股已預扣 30%', N(r.usWh))}${kv('國內債券／海外 ETF 配息', N(r.dOverseas))}${kv('海外所得合計（估）', N(a.overseas), a.overseas >= TAXC.ovs ? 'up' : '')}
+        ${a.included > 0 ? kv('計入基本所得額', N(a.included)) + kv('超過免稅額 750 萬', N(a.over)) + kv('基本稅額上限（× 20%）', N(a.maxTax), a.maxTax > 0 ? 'up' : '') : ''}
+        <div class="small muted">${a.included > 0 ? '海外所得全年合計已達 100 萬元，須全數計入基本所得額申報。' + (a.maxTax > 0 ? '基本稅額還要減去一般所得稅額與可扣抵的國外已納稅額（美股預扣稅），差額為正才需補繳。' : '基本所得額未超過 750 萬免稅額，通常不需繳基本稅額。') : '海外所得全年合計未達 100 萬元者免計入基本所得額。'}美股已實現損失只能抵同年度海外財產交易所得。</div></div></div>
       ${divs.length ? `<div class="card" style="margin-top:12px"><h2>台股配息明細（對照扣繳憑單）</h2><div class="small muted" style="margin-bottom:6px">點選列可依收益分配通知書修改配息組成；點代號開個股頁。</div><div class="scroll-x"><table class="tbl"><thead><tr><th style="text-align:left">股票</th><th>類別</th><th>次數</th><th>配息總額</th>${TAXI.keys.map((k) => `<th>${esc(taxCodeName(k))}</th>`).join('')}<th>二代健保</th></tr></thead><tbody>
         ${divs.map((d) => `<tr class="click" data-tcs="${esc(d.s)}"><td class="nm" style="text-align:left"><a href="#/s/${encodeURIComponent(d.s)}" data-stop>${esc(D.name(d.s))}</a> <span class="muted small num">${esc(d.s)}</span>${d.custom ? ' <span class="small" style="color:var(--primary)">自訂</span>' : ''}</td><td>${esc(TAX_KINDS[d.kind][0])}</td><td class="num">${d.n}</td><td class="num">${N(d.g)}</td>${TAXI.keys.map((k) => `<td class="num">${d.parts[k] >= 0.5 ? N(d.parts[k]) : '—'}</td>`).join('')}<td class="num">${d.nhi ? N(d.nhi) : '—'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${syms.length ? `<div class="card" style="margin-top:12px"><h2>個股已實現損益</h2><div class="list">${syms.map(([sy, v]) => `<div class="it" data-go="#/s/${encodeURIComponent(sy)}"><div class="l"><div class="t1">${esc(D.name(sy))} <span class="muted small num">${esc(sy)}</span></div></div><div class="r num ${cls(v)}">${fmtSigned(v)}</div></div>`).join('')}</div></div>` : ''}
@@ -7250,19 +7225,16 @@ VIEWS.tax = {
     $$('[data-tr]').forEach((b) => b.onclick = () => { S.pref.taxRate = +b.dataset.tr; savePref(); this.fill(); });
     $$('[data-tcs]', $('#dyn')).forEach((x) => x.onclick = async (e) => { if (e.target.closest('[data-stop]')) return; if (await taxCompModal(x.dataset.tcs)) this.fill(); });
     if ($('#txBank')) $('#txBank').onchange = () => { S.pref.taxBankInt = Math.max(0, parseFloat($('#txBank').value) || 0); savePref(); this.fill(); };
-    $$('[data-tp]', $('#dyn')).forEach((x) => x.onchange = () => { const v = x.value.trim(); S.pref[x.dataset.tp] = v === '' ? '' : Math.max(0, parseFloat(v) || 0); savePref(); this.fill(); });
-    if ($('#txMore')) $('#txMore').onclick = () => { S.pref.taxMore = !S.pref.taxMore; savePref(); this.fill(); };
     $$('[data-go]', $('#dyn')).forEach((x) => x.onclick = () => { location.hash = x.dataset.go; });
   },
   csv() {
-    const r = taxReport(this.year); const m = taxCompare(r.dTaxable, this.rate()); const a = r.amt; const af = taxAmtFull(taxAmtIn(r)); const R = Math.round;
+    const r = taxReport(this.year); const m = taxCompare(r.dTaxable, this.rate()); const a = r.amt; const R = Math.round;
     const rows = [['項目', '金額（TWD）'], [r.year + ' 台股已實現損益', R(r.rTw)], [r.year + ' 美股已實現損益', R(r.rUs)], ['台股配息總額', R(r.dGross)],
       ...TAXI.keys.map((k) => { const i = TAXI.info[k]; return [(i[0] === '—' ? '' : i[0] + ' ') + i[1] + '（' + i[2] + '）', R(r.inc.byCode[k])]; }), ['二代健保計費所得（54C＋5A）', R(r.inc.nhiBase)],
       ['其他存款利息（自填）', R(taxBankInt())], ['儲蓄投資特別扣除額（上限 27 萬，估）', R(r.inc.savingUsed)], ['扣除後應稅利息（估）', R(r.inc.interestTaxable)], ['54C 股利所得（應稅部分，估）', R(r.dTaxable)],
       ['可抵減稅額（8.5%，上限 8 萬，估）', R(m.credit)], ['二代健保補充保費', R(r.nhi)], ['國內 ETF 海外所得配息', R(r.dOverseas)], ['美股股息（稅前）', R(r.usGross)], ['美股預扣稅 30%', R(r.usWh)],
       ['海外所得合計（估）', R(a.overseas)], [`合併計稅：股利稅額增減（邊際稅率 ${R(m.rate * 100)}%，估）`, R(m.combined)], ['分開計稅：股利稅額 28%（估）', R(m.separate)],
-      ['其他海外所得（自填）', R(taxPrefN('taxOsOther') || 0)], ['計入基本所得額的海外所得（估）', R(af.included)], ['基本所得額（估）', R(af.basicIncome)], ['基本稅額（估）', R(af.basicTax)],
-      ['一般所得稅額（估）', R(af.regularTax)], ['國外已納稅額可扣抵（估）', R(af.credit)], ['最低稅負制應補繳（估）', R(af.due)], ['手續費', R(r.fees)], ['交易稅', R(r.taxes)], [],
+      ['計入基本所得額的海外所得（估）', R(a.included)], ['基本稅額上限（估，未扣一般所得稅額）', R(a.maxTax)], ['手續費', R(r.fees)], ['交易稅', R(r.taxes)], [],
       ['台股配息明細'], ['代號', '配息總額', '54C', '5A', '76W', '選擇權權利金', '收益平準金', '境外所得', '二代健保'], ...Object.values(r.divs).map((d) => [d.s, R(d.g), ...TAXI.keys.map((k) => R(d.parts[k] || 0)), R(d.nhi)]), [],
       ['個股已實現損益'], ['代號', '金額（TWD）'], ...Object.entries(r.bySym).map(([sy, v]) => [sy, R(v)]), [], ['本表依交易紀錄估算，僅供報稅參考，請以券商與國稅局資料為準。']];
     download(`CETFTW-${r.year}年度報稅.csv`, rows.map((x) => x.map(csvCell).join(',')).join('\n'));
