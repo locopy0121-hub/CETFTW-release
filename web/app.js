@@ -233,7 +233,7 @@ const D = {
   accounts() { return kjson('accounts', []); },
   cashFlows() { return kjson('cashFlows', []); },
   base() { return { cash: knum('baseCash'), year: knum('baseYear', new Date().getFullYear()), realized: knum('baseRealized'), divTw: knum('baseDivTw'), divUs: knum('baseDivUs') }; },
-  name(sym) { const q = D.quotes().find((x) => x.s === sym); return (q && q.n) || (S.dir && S.dir[sym] && S.dir[sym][0]) || (S.q[sym] && S.q[sym].name) || sym; },
+  name(sym) { const q = D.quotes().find((x) => x.s === sym); const al = /[=^]|-USD$/.test(sym) && SYM_ALIAS.find((x) => x[0] === sym); return (q && q.n) || (S.dir && S.dir[sym] && S.dir[sym][0]) || (al && al[1]) || (S.q[sym] && S.q[sym].name) || sym; },
   isEtf(sym) { const q = D.quotes().find((x) => x.s === sym); return (q && q.etf) || /^00/.test(sym); },
   otc(sym) { return !!(S.dir && S.dir[sym] && S.dir[sym][1] === 'o'); },
 };
@@ -471,6 +471,80 @@ function renderSync() {
 // ───────── 行情 ─────────
 const MIS = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?json=1&delay=0&ex_ch=';
 const YC = 'https://query1.finance.yahoo.com/v8/finance/chart/';
+// ───────── 台指期／小台指（網頁版）：富果期權 API，瀏覽器以使用者的富果金鑰直連（金鑰不經本站）；與 App FutStream 同規則 ─────────
+// 代號用 TXF=F／MXF=F（含「=」，沿用指數／期貨在各頁的排除規則，不會被當成美股）；近月＝結算日（每月第三個週三）13:30 後換下個月
+const FUT_SYM = { 'TXF=F': ['TXF', '台指期（近月）'], 'MXF=F': ['MXF', '小台指（近月）'] };
+const FUT = { c: {}, p: {}, q: {}, err: '', warned: false };
+function futNearMonth(p, now = Date.now()) {
+  const t = new Date(now + 8 * 3600e3); let y = t.getUTCFullYear(), m = t.getUTCMonth();
+  const settle = (yy, mm) => { const f = new Date(Date.UTC(yy, mm, 1)).getUTCDay(); return 1 + ((3 - f + 7) % 7) + 14; };
+  const d = t.getUTCDate(), s = settle(y, m), hm = t.getUTCHours() * 60 + t.getUTCMinutes();
+  if (d > s || (d === s && hm >= 13 * 60 + 30)) { m++; if (m > 11) { m = 0; y++; } }
+  return p + 'ABCDEFGHIJKL'[m] + (y % 10);
+}
+/** 期貨時段：REGULAR 08:45–13:45、AFTERHOURS 15:00–次日 05:00（週一凌晨無），其餘 null */
+function futSession(now = Date.now()) {
+  const t = new Date(now + 8 * 3600e3), w = t.getUTCDay(), hm = t.getUTCHours() * 60 + t.getUTCMinutes(), wd = w >= 1 && w <= 5;
+  if (wd && hm >= 525 && hm < 825) return 'REGULAR'; if (wd && hm >= 900) return 'AFTERHOURS'; if (hm < 300 && w >= 2 && w <= 6) return 'AFTERHOURS'; return null;
+}
+async function futGet(path, key) {
+  const r = await fetch('https://api.fugle.tw/marketdata/v1.0/futopt/' + path, { headers: { 'X-API-KEY': key } });
+  if (r.status === 401 || r.status === 403) throw new Error(r.status === 403 ? '富果方案未包含期貨行情' : '富果金鑰驗證失敗');
+  if (r.status === 404) return null; if (r.status === 429) throw new Error('富果查詢太頻繁，請稍候');
+  if (!r.ok) throw new Error('富果 HTTP ' + r.status); return r.json();
+}
+const futYmd = (t) => { const d = new Date(t + 8 * 3600e3); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); };
+const futTs = (s) => { if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const a = s.split('-').map(Number); return Date.UTC(a[0], a[1] - 1, a[2], 1) / 1000; } const t = Date.parse(s); return isFinite(t) ? t / 1000 : null; };
+/** 回傳 Yahoo chart 同格式；當日（range 1d）＝近月合約日內 K，其餘＝連續近月（1!）日／週 K（每次查詢不足一年，分段取） */
+function futChart(sym, range, interval, ttl) { // 同一查詢進行中時共用結果（多處同時要報價時只打一次富果）
+  const ck = sym + '|' + range + '|' + interval, hit = FUT.c[ck], tl = Math.max(ttl || 30, range === '1d' ? 10 : 300) * 1000;
+  if (hit && Date.now() - hit.at < tl) return Promise.resolve(hit.r);
+  return FUT.p[ck] || (FUT.p[ck] = futChart0(sym, range, interval, ck, hit).finally(() => { delete FUT.p[ck]; }));
+}
+/** 近月合約報價（10 秒內共用） */
+function futQuote(con, sq, key) { const k = con + sq, h = FUT.q[k]; if (h && Date.now() - h.at < 10000) return h.p;
+  const p = futGet('intraday/quote/' + con + sq, key).catch((e) => { if (/方案|金鑰/.test(e.message)) throw e; return null; }); FUT.q[k] = { at: Date.now(), p }; p.catch(() => { delete FUT.q[k]; }); return p; }
+async function futChart0(sym, range, interval, ck, hit) {
+  const [p, nm] = FUT_SYM[sym];
+  const key = await aiKeyGet('fugle');
+  if (!key) { FUT.err = '台指期需要富果金鑰：請到「設定 › 即時行情」填入（需支援期貨的方案）'; futWarn(); return null; }
+  try {
+    const sess = futSession(), after = sess === 'AFTERHOURS', con = futNearMonth(p), sq = after ? '?session=afterhours' : '';
+    const qt = await futQuote(con, sq, key);
+    const num = (o, k) => (o && o[k] > 0 ? +o[k] : null); const tot = (qt && qt.total) || {};
+    const meta = { symbol: sym, shortName: nm + ' ' + con, instrumentType: 'FUTURE', currency: 'TWD', exchangeName: 'TAIFEX', currentTradingPeriod: {},
+      regularMarketPrice: num(qt, 'lastPrice') || num(qt, 'closePrice') || num(qt, 'referencePrice'), chartPreviousClose: num(qt, 'referencePrice') || num(qt, 'previousClose'),
+      regularMarketDayHigh: num(qt, 'highPrice'), regularMarketDayLow: num(qt, 'lowPrice'), regularMarketVolume: tot.tradeVolume || null,
+      regularMarketTime: qt && qt.lastUpdated ? Math.floor(qt.lastUpdated > 1e14 ? qt.lastUpdated / 1e6 : qt.lastUpdated > 1e11 ? qt.lastUpdated / 1e3 : qt.lastUpdated) : Math.floor(Date.now() / 1000) };
+    meta.previousClose = meta.chartPreviousClose;
+    let rows = [];
+    if (range === '1d') {
+      const j = await futGet('intraday/candles/' + con + '?timeframe=' + (interval === '1m' ? 1 : 5) + (after ? '&session=afterhours' : ''), key);
+      rows = (j && j.data) || [];
+    } else {
+      const days = { '5d': 8, '1mo': 32, '3mo': 95, '6mo': 186, '1y': 368, '2y': 733, '5y': 1828, '10y': 3655 }[range] || Math.round((Date.now() - Date.UTC(2010, 0, 4)) / 864e5);
+      const tf = interval === '1wk' ? 'W' : interval === '1mo' ? 'M' : 'D', end = Date.now(), start = end - days * 864e5, segs = [];
+      for (let a = start; a < end; a += 360 * 864e5) segs.push([a, Math.min(end, a + 359 * 864e5)]);
+      const parts = []; for (let i = 0; i < segs.length; i += 4) parts.push(...await Promise.all(segs.slice(i, i + 4).map(([a, b]) => futGet('historical/candles/' + p + '?timeframe=' + tf + '&sort=asc&from=' + futYmd(a) + '&to=' + futYmd(b), key).catch((e) => { if (/方案|金鑰|頻繁/.test(e.message)) throw e; return null; }))));
+      const seen = new Set(); parts.forEach((j) => ((j && j.data) || []).forEach((x) => { if (x && x.date && !seen.has(x.date)) { seen.add(x.date); rows.push(x); } }));
+      rows.sort((a, b) => (a.date < b.date ? -1 : 1));
+    }
+    rows = rows.filter((x) => x && x.close != null && x.open != null);
+    if (!rows.length && !meta.regularMarketPrice) throw new Error('查無' + nm + '資料');
+    const r = { meta, timestamp: rows.map((x) => futTs(x.date)), indicators: { quote: [{ open: rows.map((x) => x.open), high: rows.map((x) => x.high), low: rows.map((x) => x.low), close: rows.map((x) => x.close), volume: rows.map((x) => x.volume || 0) }] } };
+    if (!meta.regularMarketPrice && rows.length) { const l = rows[rows.length - 1]; meta.regularMarketPrice = l.close; }
+    if (!meta.chartPreviousClose && range !== '1d' && rows.length > 1) meta.chartPreviousClose = meta.previousClose = rows[rows.length - 2].close;
+    FUT.c[ck] = { at: Date.now(), r }; FUT.err = ''; return r;
+  } catch (e) { FUT.err = nm + '：' + e.message; futWarn(); return hit ? hit.r : null; }
+}
+function futWarn() { if (FUT.warned || !FUT.err) return; FUT.warned = true; toast(FUT.err, 5000); }
+/** 搜尋別名：黃金、原油等國際商品（Yahoo 期貨代號）與台指期；名稱或關鍵字含輸入文字即列出 */
+const SYM_ALIAS = [['TXF=F', '台指期（近月）', '台指期 台期指 台指 大台 期貨 TX TXF'], ['MXF=F', '小台指（近月）', '小台指 小台 期貨 MTX MXF'],
+  ['GC=F', '黃金期貨（COMEX）', '黃金 金價 金 GOLD XAU'], ['SI=F', '白銀期貨（COMEX）', '白銀 銀價 SILVER XAG'], ['CL=F', '原油期貨（WTI）', '原油 石油 油價 WTI OIL'],
+  ['BZ=F', '布蘭特原油期貨', '布蘭特 原油 BRENT'], ['NG=F', '天然氣期貨', '天然氣 NATURAL GAS'], ['HG=F', '銅期貨', '銅 COPPER'], ['PL=F', '白金期貨', '白金 鉑 PLATINUM'],
+  ['ES=F', 'S&P 500 期貨', '標普 期貨 SP500 ES'], ['NQ=F', '那斯達克期貨', '那斯達克 那指 期貨 NQ'], ['YM=F', '道瓊期貨', '道瓊 期貨 YM'], ['DX-Y.NYB', '美元指數', '美元指數 DXY'],
+  ['^VIX', 'VIX 恐慌指數', '恐慌 VIX'], ['^TWII', '台灣加權指數', '加權 大盤 台股指數 TAIEX'], ['BTC-USD', '比特幣', '比特幣 BTC BITCOIN'], ['ETH-USD', '以太幣', '以太 ETH'], ['JPY=X', '美元兌日圓', '日圓 日幣 JPY'], ['TWD=X', '美元兌台幣', '台幣 新台幣 匯率 TWD']];
+function symAlias(t) { const u = t.toUpperCase(), wide = t.length >= 2 || /[^\x00-\x7f]/.test(t); return SYM_ALIAS.filter(([c, n, k]) => c.startsWith(u) || (wide && (n.includes(t) || k.split(' ').some((w) => w.includes(u) || w.includes(t))))).map(([c, n]) => [c, n, c in FUT_SYM ? '台灣期貨' : /=F$/.test(c) ? '期貨' : /=X$/.test(c) ? '匯率' : /-USD$/.test(c) ? '加密貨幣' : '指數']); }
 function ysym(sym) { return isUs(sym) ? sym : sym + (D.otc(sym) ? '.TWO' : '.TW'); }
 function num(v) { const n = parseFloat(v); return isNaN(n) ? null : n; }
 /** 台股即時（證交所 MIS，上市＋上櫃一次查） */
@@ -785,6 +859,7 @@ function apStats() {
 }
 /** Yahoo 走勢（美股報價、台股與美股的當日走勢小圖） */
 async function fetchYahoo(sym, range = '1d', interval = '5m', ttl = 30, prePost = false) {
+  if (FUT_SYM[sym]) return futChart(sym, range, interval, ttl);
   // 美股有 Alpaca 金鑰：合規模式優先用 Alpaca；一般模式在 Yahoo 失敗時備援
   const ap = apOk(sym);
   if (ap && compOn()) { const a = await apChart(sym, range, interval); if (a) return a; }
@@ -821,7 +896,7 @@ async function fetchUs(sym, ttl) {
       if (cs.length >= 2 && Math.abs(cs[cs.length - 1][1] - m.regularMarketPrice) / m.regularMarketPrice < 0.002) prev2 = cs[cs.length - 2][1]; } catch (e) {}
   }
   return { price: m.regularMarketPrice, prev: prev2, high: m.regularMarketDayHigh, low: m.regularMarketDayLow, vol: m.regularMarketVolume, time: (m.regularMarketTime || 0) * 1000,
-    name: m.shortName || m.longName, spark: closes.length ? closes : cl.filter((v) => v != null), h52: m.fiftyTwoWeekHigh, l52: m.fiftyTwoWeekLow, type: m.instrumentType, ext, src: 'yahoo' };
+    name: m.shortName || m.longName, spark: closes.length ? closes : cl.filter((v) => v != null), h52: m.fiftyTwoWeekHigh, l52: m.fiftyTwoWeekLow, type: m.instrumentType, ext, src: FUT_SYM[sym] ? 'fugle' : 'yahoo' };
 }
 /** 盤前／盤後價格小標（美股） */
 function extHtml(q, big) {
@@ -1728,7 +1803,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"474e111","at":"2026-12-10 22:25"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"94eefb4","at":"2026-12-10 22:32"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2567,9 +2642,10 @@ function bindSearch(input, onPick) {
   input.oninput = async () => {
     const t = input.value.trim(); sel = 0;
     if (!t) { items = []; return show(); }
-    const dir = await loadDir(); const up = t.toUpperCase(); const out = [];
-    for (const [c, a] of Object.entries(dir)) { if (c.startsWith(up) || (a[0] && a[0].includes(t))) out.push([c, a[0], a[1] === 'o' ? '上櫃' : '上市']); if (out.length >= 12) break; }
+    const dir = await loadDir(); const up = t.toUpperCase(); const out = symAlias(t).slice(0, 6);
+    for (const [c, a] of Object.entries(dir)) { if (c.startsWith(up) || (a[0] && a[0].includes(t))) out.push([c, a[0], a[1] === 'o' ? '上櫃' : '上市']); if (out.length >= 14) break; }
     if (/^[A-Z][A-Z.\-]{0,6}$/.test(up) && !out.some((x) => x[0] === up)) out.push([up, '美股 ' + up, '美股']);
+    else if (/^(\^[A-Z0-9]{2,8}|[A-Z0-9]{1,6}=[FX]|[A-Z]{2,6}-USD)$/.test(up) && !out.some((x) => x[0] === up)) out.push([up, up, /=F$/.test(up) ? '期貨' : /=X$/.test(up) ? '匯率' : /-USD$/.test(up) ? '加密貨幣' : '指數']);
     items = out; show();
     if (/^[A-Za-z][A-Za-z .&\-]{1,30}$/.test(t)) { const ys0 = await yahooSearch(t); if (ys0 && ys0.length && input.value.trim() === t) { const have = new Set(ys0.map((y) => y[0])); items = items.filter((x) => !(x[2] === '美股' && x[1] === '美股 ' + x[0])).filter((x) => !have.has(x[0])).concat(ys0).slice(0, 14); show(); } }
   };
@@ -3057,7 +3133,7 @@ VIEWS.s = {
   render(sym) {
     if (this.sym !== sym) this._tab = null; this.sym = sym; const us = isUs(sym);
     const inW = D.quotes().some((q) => q.s === sym);
-    return `<div id="shdS" style="height:1px;margin-bottom:-1px"></div><div class="shd" id="shd"><div class="top"><a class="btn sm" href="javascript:history.back()">‹ 返回</a><h1>${esc(D.name(sym))} <span class="muted num" style="font-size:16px">${sym}</span> <span class="mkt ${us ? 'us' : ''}">${us ? 'US' : D.otc(sym) ? '上櫃' : 'TW'}</span></h1>
+    return `<div id="shdS" style="height:1px;margin-bottom:-1px"></div><div class="shd" id="shd"><div class="top"><a class="btn sm" href="javascript:history.back()">‹ 返回</a><h1>${esc(D.name(sym))} <span class="muted num" style="font-size:16px">${sym}</span> <span class="mkt ${us && !/=|^\^|-USD$/.test(sym) ? 'us' : ''}">${FUT_SYM[sym] ? '台灣期貨' : /=F$/.test(sym) ? '期貨' : /=X$/.test(sym) ? '匯率' : /-USD$/.test(sym) ? '加密貨幣' : /^\^/.test(sym) ? '指數' : us ? 'US' : D.otc(sym) ? '上櫃' : 'TW'}</span></h1>
       <button class="btn" id="wbtn">${inW ? '✓ 已在自選' : '＋ 加入自選'}</button><button class="btn" id="star" title="最愛">${D.starred().includes(sym) ? '★' : '☆'}</button>
       ${D.groups().length ? `<select id="grp" style="width:auto"><option value="">加入群組…</option>${D.groups().map((g) => `<option value="${g.id}">${(g.s || []).includes(sym) ? '✓ ' : ''}${esc(g.n)}</option>`).join('')}</select>` : ''}
       <button class="btn" id="sell">賣出</button><button class="btn primary" id="buy">買進</button></div>
@@ -6595,8 +6671,9 @@ async function yahooSearch(t) {
   const my = ++ySearchSeq;
   try { const j = await px('https://query2.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(t) + '&quotesCount=8&newsCount=0&enableFuzzyQuery=false', 3600);
     if (my !== ySearchSeq) return null;
-    return (j.quotes || []).filter((x) => (x.quoteType === 'EQUITY' || x.quoteType === 'ETF') && !/\.(TW|TWO)$/.test(x.symbol) && /^[A-Z][A-Z.\-]{0,7}$/.test(x.symbol))
-      .map((x) => [x.symbol, x.shortname || x.longname || x.symbol, (x.quoteType === 'ETF' ? 'ETF ' : '') + (x.exchDisp || '美股')]);
+    const OK = { EQUITY: 1, ETF: 1, FUTURE: 1, INDEX: 1, CRYPTOCURRENCY: 1, CURRENCY: 1 }, TN = { FUTURE: '期貨', INDEX: '指數', CRYPTOCURRENCY: '加密貨幣', CURRENCY: '匯率' };
+    return (j.quotes || []).filter((x) => OK[x.quoteType] && !/\.(TW|TWO)$/.test(x.symbol) && (/^[A-Z][A-Z.\-]{0,7}$/.test(x.symbol) || (x.quoteType !== 'EQUITY' && x.quoteType !== 'ETF' && /^[\^A-Z0-9][A-Z0-9.\-=^]{0,11}$/.test(x.symbol))))
+      .map((x) => [x.symbol, x.shortname || x.longname || x.symbol, TN[x.quoteType] ? TN[x.quoteType] + ' ' + (x.exchDisp || '') : (x.quoteType === 'ETF' ? 'ETF ' : '') + (x.exchDisp || '美股')]);
   } catch (e) { return null; }
 }
 
