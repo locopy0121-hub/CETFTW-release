@@ -1548,7 +1548,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.488","sha":"a53c86e","at":"2026-12-10 14:35"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"e3beecd","at":"2026-12-10 15:44"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -2639,7 +2639,7 @@ async function tradeModal(t0, preset = {}) {
       }
       if (type === 'DIVIDEND' && !taxEdited) $('#mtx', root).value = 0;
       // 台股股利：費用＝二代健保（應稅部分 ≥ 2 萬）＋匯費／處理費；金額為股數 × 每股股利四捨五入
-      if (type === 'DIVIDEND' && !us && s && n > 0 && p > 0 && !feeEdited) { const dg = divGross(n, p); $('#mf', root).value = Math.min(dg, divNhi(dg * taxRatioOf(s)) + divFeeFor(s)[0]); }
+      if (type === 'DIVIDEND' && !us && s && n > 0 && p > 0 && !feeEdited) { const dg = divGross(n, p); $('#mf', root).value = Math.min(dg, divNhi(dg * taxNhiRatioOf(s)) + divFeeFor(s)[0]); }
       // 放空（台股）：賣出＝融券賣出／當沖先賣；買進＝回補
       const sh = shCalc(t0, type, s, n, p, shTouched ? $('#shc', root).checked : null, $('#shm', root).value === '1', $('#shd', root).value, $('#shi', root).value);
       $('#shw', root).style.display = sh.show ? '' : 'none'; $('#shc', root).checked = sh.on; $('#shf', root).style.display = sh.on ? '' : 'none';
@@ -5550,7 +5550,53 @@ function taxDetect(sym) {
   return 'TW_ETF_EQUITY';
 }
 function taxKindOf(sym) { const o = kjson('taxKinds', {}); return o[sym] && TAX_KINDS[o[sym]] ? o[sym] : taxDetect(sym); }
-function taxRatioOf(sym) { const o = kjson('taxRatios', {}); return o[sym] != null ? +o[sym] : TAX_KINDS[taxKindOf(sym)][1]; }
+function taxRatioOf(sym) { const c = kjson('taxComp', {})[sym]; if (c) { const n = taxCompNorm(c); if (n) return n['54C'] || 0; } const o = kjson('taxRatios', {}); return o[sym] != null ? +o[sym] : TAX_KINDS[taxKindOf(sym)][1]; }
+// 配息所得類別（與 App TaxIncome 同算法，案例 web/test/taxinc_cases.mjs；自訂組成存同步鍵 taxComp）
+const TAXI = { ded: 270000, keys: ['54C', '5A', '76W', 'OPT', 'EQ', 'OS'],
+  info: { '54C': ['54C', '股利或盈餘所得', '併入綜所稅（8.5% 抵減或 28% 分開）', '計入（單次 ≥ 2 萬扣 2.11%）'], '5A': ['5A', '境內金融業利息所得', '併入綜所稅（27 萬儲蓄投資特別扣除額）', '計入（單次 ≥ 2 萬扣 2.11%）'],
+    '76W': ['76W', '國內財產交易所得（資本利得）', '停徵，免申報', '不扣'], OPT: ['76', '選擇權權利金（證券期貨交易所得）', '停徵，免申報', '不扣'],
+    EQ: ['—', '收益平準金', '非所得（本金返還）', '不扣'], OS: ['—', '境外所得', '最低稅負制（海外所得）', '不扣'] } };
+function taxCompDef(kind, ratio) {
+  const r = Math.min(1, Math.max(0, +ratio || 0)); let m;
+  if (kind === 'TW_STOCK') m = { '54C': 1 }; else if (kind === 'TW_ETF_OPTION') m = { '54C': r, OPT: 1 - r };
+  else if (kind === 'TW_ETF_BOND' || kind === 'TW_ETF_OVERSEAS') m = { '54C': r, OS: 1 - r }; else m = { '54C': r, '76W': 1 - r };
+  const o = {}; for (const k in m) if (m[k] > 0) o[k] = m[k]; return o;
+}
+function taxCompNorm(m) {
+  const c = {}; let s = 0; for (const k of TAXI.keys) { const v = Math.max(0, +(m && m[k]) || 0); if (v > 0) { c[k] = v; s += v; } }
+  if (s <= 0) return null; for (const k in c) c[k] /= s; return c;
+}
+function taxIncome(items, bank = 0) {
+  const by = {}; for (const k of TAXI.keys) by[k] = 0; const sym = {}; let total = 0;
+  for (const it of items) { const c = taxCompNorm(it.comp); if (!c) continue; total += it.gross; const row = sym[it.s] || (sym[it.s] = {});
+    for (const k in c) { const a = it.gross * c[k]; by[k] += a; row[k] = (row[k] || 0) + a; } }
+  const interest = by['5A'] + Math.max(0, +bank || 0); const used = Math.min(interest, TAXI.ded);
+  return { byCode: by, total, div54c: by['54C'], int5a: by['5A'], exempt: by['76W'] + by.OPT + by.EQ, overseas: by.OS, nhiBase: by['54C'] + by['5A'], savingUsed: used, interestTaxable: interest - used, bySymbol: sym };
+}
+function taxCompOf(sym) { const c = kjson('taxComp', {})[sym]; const n = c ? taxCompNorm(c) : null; if (n) return n; const o = kjson('taxRatios', {}); const kind = taxKindOf(sym);
+  return taxCompDef(kind, o[sym] != null ? +o[sym] : TAX_KINDS[kind][1]); }
+function taxNhiRatioOf(sym) { if (isUs(sym)) return 0; const c = taxCompOf(sym); return Math.min(1, (c['54C'] || 0) + (c['5A'] || 0)); }
+function taxCodeName(k) { const i = TAXI.info[k]; return i[0] === '—' ? i[1] : i[0]; }
+function taxCompTxt(c) { return TAXI.keys.filter((k) => (c[k] || 0) > 0).map((k) => taxCodeName(k) + ' ' + Math.round(c[k] * 100) + '%').join('、'); }
+function taxCompClear(sym) { const c = kjson('taxComp', {}); if (c[sym]) { delete c[sym]; ksetJson('taxComp', c); } }
+async function taxCompModal(sym) {
+  const cur = taxCompOf(sym); const custom = !!kjson('taxComp', {})[sym];
+  const rows = TAXI.keys.map((k) => { const i = TAXI.info[k]; return `<div class="row" style="gap:8px;align-items:center;padding:4px 0"><div style="flex:1"><div>${i[0] === '—' ? '' : esc(i[0]) + ' '}${esc(i[1])}</div><div class="small muted">${esc(i[2])}；健保${esc(i[3])}</div></div>
+    <input data-tc="${k}" type="number" step="0.01" min="0" max="100" style="width:84px" value="${cur[k] ? +(cur[k] * 100).toFixed(2) : ''}"></div>`; }).join('');
+  const html = `<div class="small text2" style="margin-bottom:6px">依收益分配通知書（或年度扣繳憑單）各所得類別占配息的比例填寫（%），全年各期不同時填年度合計比例。</div>${rows}
+    <div id="tcSum" class="small" style="margin-top:6px;font-weight:700"></div>${/^00/.test(sym) || D.isEtf(sym) ? `<div class="small" style="margin-top:4px"><a href="https://www.twse.com.tw/zh/ETFortune/etfInfo/${encodeURIComponent(sym)}" target="_blank" rel="noopener">查看證交所 ETF 配息組成 ›</a></div>` : ''}
+    <div class="small muted" style="margin-top:4px">二代健保只就 54C＋5A 計算；變更組成後，之後自動估算的股息健保費會跟著改，已記錄的股息不會被改寫。</div>`;
+  const vals = {};
+  const v = await dialog('配息組成 ' + sym + ' ' + D.name(sym), html, [...(custom ? [['def', '依類別推算']] : []), ['', '取消'], ['ok', '儲存', 'primary']], (mb) => {
+    const upd = () => { let s = 0; $$('[data-tc]', mb).forEach((x) => { const n = parseFloat(x.value) || 0; vals[x.dataset.tc] = n / 100; s += n; }); const bad = s > 0 && Math.abs(s - 100) > 0.05;
+      $('#tcSum', mb).textContent = '合計 ' + s.toFixed(1) + '%' + (bad ? '（儲存時依比例換算為 100%）' : ''); $('#tcSum', mb).style.color = bad ? 'var(--down)' : ''; };
+    $$('[data-tc]', mb).forEach((x) => x.oninput = upd); upd(); return null;
+  });
+  if (v === 'def') { taxCompClear(sym); changed(); return true; }
+  if (v !== 'ok') return false;
+  const n = taxCompNorm(vals); const c = kjson('taxComp', {}); if (n) { const o = {}; for (const k in n) o[k] = Math.round(n[k] * 10000) / 10000; c[sym] = o; } else delete c[sym];
+  ksetJson('taxComp', c); changed(); return true;
+}
 
 Object.assign(VIEWS.s, {
   tab() {
@@ -5838,8 +5884,8 @@ Object.assign(VIEWS.s, {
     if (h && last > 0) {
       const gross = us ? h.shares * last : divGross(h.shares, last); let lines = [], net;
       if (us) { const wh = Math.round(gross * 0.3 * 100) / 100; lines = [['預扣所得稅 30%', '−$' + fmt(wh, 2)], ['二代健保', '不扣']]; net = gross - wh; }
-      else { const taxable = gross * ratio; const nhi = divNhi(taxable);
-        lines = [[`應稅股利所得（${Math.round(ratio * 100)}%）`, fmtInt(taxable)], ['二代健保 2.11%', taxable <= 0 ? '不扣' : nhi ? '−' + fmtInt(nhi) : '未達 2 萬免扣'],
+      else { const taxable = gross * ratio; const i5a = taxCompOf(sym)['5A'] || 0; const nhi = divNhi(gross * Math.min(1, ratio + i5a));
+        lines = [[`54C 股利所得（${Math.round(ratio * 100)}%）`, fmtInt(taxable)], ...(i5a > 0 ? [[`5A 利息所得（${Math.round(i5a * 100)}%）`, fmtInt(gross * i5a)]] : []), ['二代健保 2.11%', taxable + gross * i5a <= 0 ? '不扣' : nhi ? '−' + fmtInt(nhi) : '未達 2 萬免扣'],
           ['所得稅', kind === 'TW_ETF_BOND' || kind === 'TW_ETF_OVERSEAS' ? '海外所得，最低稅負制' : taxable > 0 ? '併入綜所稅（8.5% 抵減上限 8 萬）或 28% 分開計稅' : '不計']];
         const [rf0, rfWhy] = divFeeFor(sym); const rf = Math.min(rf0, Math.max(0, gross - nhi)); lines.push(['銀行開票處理費／郵資／匯費', rf > 0 ? '−' + fmtInt(rf) : '0（' + rfWhy + '）']); net = gross - nhi - rf; }
       calc = `<div style="border-top:1px solid var(--card2);margin-top:10px;padding-top:10px"><div class="small muted">以最近一次配息 ${fmt(last, 4)} × 持有 ${fmtInt(h.shares)} 股試算</div>
@@ -5850,10 +5896,12 @@ Object.assign(VIEWS.s, {
       <div class="field"><label>類型${auto ? '（自動判斷）' : '（已設定）'}</label>${us ? `<div>${TAX_KINDS.US[0]}</div>` : `<select id="txK">${Object.entries(TAX_KINDS).filter(([k]) => k !== 'US').map(([k, [n, d]]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${n}（預設應稅 ${d * 100}%）</option>`).join('')}</select>`}</div>
       <div class="small muted" style="margin-bottom:8px">${esc(TAX_KINDS[kind][2])}</div>
       ${us ? '' : `<div class="field"><label>應稅比例 %（股利所得占配息）</label><input id="txR" type="number" step="1" min="0" max="100" value="${Math.round(ratio * 100)}"></div>
-        <div class="small muted">依投信每期公告的「收益分配組成」中股利所得比例填寫，與手機 App 同步。${/^00/.test(sym) ? ` <a href="https://www.twse.com.tw/zh/ETFortune/etfInfo/${sym}" target="_blank" rel="noopener">查看證交所 ETF 資訊 ›</a>` : ''}${auto ? '' : ' <a href="javascript:void 0" id="txA">恢復自動判斷</a>'}</div>`}${calc}</div>`;
-    if ($('#txK')) $('#txK').onchange = () => { const o = kjson('taxKinds', {}); o[sym] = $('#txK').value; ksetJson('taxKinds', o); const r = kjson('taxRatios', {}); delete r[sym]; ksetJson('taxRatios', r); changed(); this.taxCard(); };
-    if ($('#txR')) $('#txR').onchange = () => { const v = parseFloat($('#txR').value); const r = kjson('taxRatios', {}); if (v >= 0 && v <= 100) r[sym] = v / 100; else delete r[sym]; ksetJson('taxRatios', r); changed(); this.taxCard(); };
-    if ($('#txA')) $('#txA').onclick = () => { const o = kjson('taxKinds', {}); delete o[sym]; ksetJson('taxKinds', o); const r = kjson('taxRatios', {}); delete r[sym]; ksetJson('taxRatios', r); changed(); this.taxCard(); };
+        <div class="row between" style="gap:8px;margin:6px 0"><span class="small text2">${kjson('taxComp', {})[sym] ? '已自訂配息組成' : '目前推算組成'}：${esc(taxCompTxt(taxCompOf(sym)))}</span><button class="btn" id="txC">配息組成</button></div>
+        <div class="small muted">依投信每期公告的「收益分配組成」中股利所得比例填寫，與手機 App 同步${kjson('taxComp', {})[sym] ? '（修改此欄會清除自訂配息組成）' : ''}。${/^00/.test(sym) ? ` <a href="https://www.twse.com.tw/zh/ETFortune/etfInfo/${sym}" target="_blank" rel="noopener">查看證交所 ETF 資訊 ›</a>` : ''}${auto ? '' : ' <a href="javascript:void 0" id="txA">恢復自動判斷</a>'}</div>`}${calc}</div>`;
+    if ($('#txK')) $('#txK').onchange = () => { const o = kjson('taxKinds', {}); o[sym] = $('#txK').value; ksetJson('taxKinds', o); const r = kjson('taxRatios', {}); delete r[sym]; ksetJson('taxRatios', r); taxCompClear(sym); changed(); this.taxCard(); };
+    if ($('#txR')) $('#txR').onchange = () => { const v = parseFloat($('#txR').value); const r = kjson('taxRatios', {}); if (v >= 0 && v <= 100) r[sym] = v / 100; else delete r[sym]; ksetJson('taxRatios', r); taxCompClear(sym); changed(); this.taxCard(); };
+    if ($('#txC')) $('#txC').onclick = async () => { if (await taxCompModal(sym)) this.taxCard(); };
+    if ($('#txA')) $('#txA').onclick = () => { const o = kjson('taxKinds', {}); delete o[sym]; ksetJson('taxKinds', o); const r = kjson('taxRatios', {}); delete r[sym]; ksetJson('taxRatios', r); taxCompClear(sym); changed(); this.taxCard(); };
   },
   // ── 新聞 ──
   async t_news() {
@@ -7105,10 +7153,11 @@ function taxCompare(taxable, rate) { const t = Math.max(0, taxable); const credi
   return { taxable: t, rate, credit, combined, separate, combinedBetter: combined <= separate, saving: Math.abs(combined - separate), breakEven: t > 0 ? TAXC.sep + credit / t : TAXC.sep + TAXC.credit }; }
 function taxAmt(propertyGain, otherOverseas, otherAmt = 0) { const overseas = Math.max(0, propertyGain) + Math.max(0, otherOverseas); const included = overseas >= TAXC.ovs ? overseas : 0;
   const basic = included + Math.max(0, otherAmt); const over = Math.max(0, basic - TAXC.amtEx); return { overseas, included, basic, over, maxTax: over * TAXC.amtRate }; }
+function taxBankInt() { return Math.max(0, +S.pref.taxBankInt || 0); }
 function taxReport(year) {
   const y = String(year); const lg = ledger(); const rz = (lg && lg.realizedById) || {}; const today = ymd();
   const ts = D.trades().filter((t) => (t.o || '') === '' && String(t.d).startsWith(y));
-  const r = { year, rTw: 0, rUs: 0, bySym: {}, dGross: 0, dTaxable: 0, nhi: 0, dOverseas: 0, usGross: 0, usWh: 0, fees: 0, taxes: 0, divs: {}, nb: 0, ns: 0, nd: 0 };
+  const r = { year, rTw: 0, rUs: 0, bySym: {}, dGross: 0, dTaxable: 0, nhi: 0, dOverseas: 0, usGross: 0, usWh: 0, fees: 0, taxes: 0, divs: {}, nb: 0, ns: 0, nd: 0 }; const items = [];
   for (const t of ts) {
     const us = isUs(t.s); const fx = us ? (t.x || 1) : 1; const g = tGross(t);
     if (t.t === 'SELL' || (t.sh && t.t === 'BUY')) { const v = rz[t.id] || 0; if (t.t === 'SELL' || t.sh) { if (us) r.rUs += v; else r.rTw += v; r.bySym[t.s] = (r.bySym[t.s] || 0) + v; } }
@@ -7118,11 +7167,12 @@ function taxReport(year) {
       if (String(t.d).replace(/-/g, '/') > today) continue; r.nd++;
       const gg = g * fx;
       if (us) { r.usGross += gg; r.usWh += gg * 0.3; continue; }
-      const kind = taxKindOf(t.s); const ovs = kind === 'TW_ETF_BOND' || kind === 'TW_ETF_OVERSEAS'; const ratio = ovs ? 0 : taxRatioOf(t.s);
-      if (ovs) r.dOverseas += gg; else { r.dGross += gg; r.dTaxable += gg * ratio; } r.nhi += t.fee || 0;
-      const o = r.divs[t.s] || { s: t.s, g: 0, tx: 0, nhi: 0, n: 0, ratio, kind }; o.g += gg; o.tx += gg * ratio; o.nhi += t.fee || 0; o.n++; r.divs[t.s] = o;
+      const kind = taxKindOf(t.s); const comp = taxCompOf(t.s); items.push({ s: t.s, gross: gg, comp }); r.dGross += gg; r.nhi += t.fee || 0;
+      const o = r.divs[t.s] || { s: t.s, g: 0, tx: 0, nhi: 0, n: 0, ratio: comp['54C'] || 0, kind, custom: !!kjson('taxComp', {})[t.s] }; o.g += gg; o.nhi += t.fee || 0; o.n++; r.divs[t.s] = o;
     }
   }
+  r.inc = taxIncome(items, taxBankInt()); r.dTaxable = r.inc.div54c; r.dOverseas = r.inc.overseas;
+  for (const d of Object.values(r.divs)) { d.parts = r.inc.bySymbol[d.s] || {}; d.tx = d.parts['54C'] || 0; }
   r.amt = taxAmt(r.rUs, r.usGross + r.dOverseas); return r;
 }
 VIEWS.tax = {
@@ -7134,14 +7184,32 @@ VIEWS.tax = {
     $('#txX').onclick = () => this.csv();
   },
   rate() { const v = Number(S.pref.taxRate); return TAXC.rates.includes(v) ? v : 0.12; },
+  incHtml(r, kv, N) {
+    const inc = r.inc; if (inc.total <= 0 && r.usGross <= 0) return '<div class="card"><h2>配息所得類別（對照扣繳憑單）</h2><div class="small muted">今年尚無已入帳的配息紀錄。</div></div>';
+    const rows = TAXI.keys.filter((k) => inc.byCode[k] >= 0.5).map((k) => { const i = TAXI.info[k]; const tx = k === '54C' || k === '5A';
+      return `<tr><td class="num" style="font-weight:700;color:${tx ? 'var(--primary)' : 'var(--text2)'}">${esc(i[0])}</td><td style="text-align:left">${esc(i[1])}<div class="small muted">${esc(i[2])} · 健保${esc(i[3])}</div></td><td class="num">${N(inc.byCode[k])}</td></tr>`; }).join('')
+      + (r.usGross > 0 ? `<tr><td class="num" style="font-weight:700;color:var(--text2)">US</td><td style="text-align:left">美國股利（已預扣 30%）<div class="small muted">海外所得，最低稅負制 · 健保不扣</div></td><td class="num">${N(r.usGross)}</td></tr>` : '');
+    return `<div class="card"><h2>配息所得類別（對照扣繳憑單）</h2><table class="tbl"><thead><tr><th>代號</th><th style="text-align:left">所得類別／申報</th><th>金額</th></tr></thead><tbody>${rows}</tbody></table>
+      ${kv('要報綜所稅（54C＋5A）', N(inc.div54c + inc.int5a))}${kv('停徵／非所得（76W＋選擇權＋平準金）', N(inc.exempt))}${kv('計入最低稅負制海外所得（境外＋美股）', N(inc.overseas + r.usGross))}${kv('二代健保計費所得（54C＋5A）', N(inc.nhiBase))}
+      <div class="small muted">申報對照：54C 填「股利及盈餘所得」、5A 填「利息所得」；76W 資本利得與選擇權權利金屬證券（期貨）交易所得停徵、收益平準金為本金返還，均免申報；境外所得與美股股利、已實現損益合計達 100 萬才計入基本所得額。各檔比例以投信公告的收益分配組成為準。</div></div>`;
+  },
+  intHtml(r, kv, N) {
+    const inc = r.inc; const bank = taxBankInt(); const left = inc.interestTaxable;
+    return `<div class="card"><h2>利息所得（5A）與 27 萬特別扣除額</h2>${kv('ETF 配息 5A 利息所得', N(inc.int5a))}
+      <div class="field"><label>其他存款利息（選填，元）</label><input id="txBank" type="number" min="0" step="1" value="${bank || ''}"></div>
+      ${kv('利息所得合計', N(inc.int5a + bank))}${kv('儲蓄投資特別扣除額（上限 27 萬）', N(inc.savingUsed))}${kv('扣除後仍計入綜所稅', N(left), left > 0 ? 'down' : '')}${left > 0 ? kv(`估計稅額（邊際稅率 ${Math.round(this.rate() * 100)}%）`, N(left * this.rate())) : ''}
+      <div class="small muted">儲蓄投資特別扣除額為每一申報戶全年合計 27 萬元，存款利息、5A 利息共用（郵局存簿儲金利息另免稅不必計入）。</div></div>`;
+  },
   fill() {
     const r = taxReport(this.year); const m = taxCompare(r.dTaxable, this.rate()); const a = r.amt; const N = (v) => fmtInt(v);
     const divs = Object.values(r.divs).sort((x, y) => y.g - x.g); const syms = Object.entries(r.bySym).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
     const kv = (k, v, c = '') => `<div class="row" style="justify-content:space-between;padding:4px 0"><span class="text2">${k}</span><b class="num ${c}">${v}</b></div>`;
     $('#dyn').innerHTML = `<div class="grid g2 stack">
       <div class="card"><h2>已實現損益</h2>${kv('台股（證所稅停徵）', fmtSigned(r.rTw), cls(r.rTw))}${kv('美股（海外財產交易所得）', fmtSigned(r.rUs), cls(r.rUs))}${kv('買進／賣出／股息筆數', `${r.nb} / ${r.ns} / ${r.nd}`)}${kv('手續費', N(r.fees))}${kv('交易稅', N(r.taxes))}</div>
-      <div class="card"><h2>台股股利（綜合所得稅）</h2>${kv('股利總額', N(r.dGross))}${kv('股利所得（應稅部分，估）', N(r.dTaxable))}${kv('合併計稅可抵減稅額（估）', N(m.credit))}${kv('已扣二代健保', N(r.nhi))}
-        <div class="small muted">合併計稅：股利 × 8.5% 可抵減，每戶上限 8 萬元；分開計稅：股利所得按 28% 單獨計算。應稅比例依各檔稅務類別設定（個股頁可調整）。</div></div>
+      ${this.incHtml(r, kv, N)}
+      <div class="card"><h2>54C 股利所得（綜合所得稅）</h2>${kv('台股配息總額', N(r.dGross))}${kv('54C 股利所得（估）', N(r.dTaxable))}${kv('合併計稅可抵減稅額（估）', N(m.credit))}${kv('已扣二代健保（含匯費紀錄）', N(r.nhi))}
+        <div class="small muted">申報時填在「股利及盈餘所得」。合併計稅：股利 × 8.5% 可抵減，每戶上限 8 萬元；分開計稅：股利所得按 28% 單獨計算。各檔比例依「配息組成」，可在下方明細點選修改。</div></div>
+      ${this.intHtml(r, kv, N)}
       ${r.dTaxable > 0 ? `<div class="card"><h2>報稅試算：合併 vs 分開計稅</h2><div class="small text2">選擇你（或全戶）的綜所稅邊際稅率：</div>
         <div class="seg" style="margin:8px 0">${TAXC.rates.map((v) => `<button data-tr="${v}" class="${v === m.rate ? 'on' : ''}">${Math.round(v * 100)}%</button>`).join('')}</div>
         ${kv(`合併計稅（股利 × ${Math.round(m.rate * 100)}% − 抵減 ${N(m.credit)}）`, N(m.combined), m.combined < 0 ? 'up' : '')}${kv('分開計稅（股利 × 28%）', N(m.separate))}
@@ -7150,20 +7218,24 @@ VIEWS.tax = {
       <div class="card"><h2>海外所得（最低稅負制）</h2>${kv('美股已實現損益', fmtSigned(r.rUs), cls(r.rUs))}${kv('美股股息（稅前）', N(r.usGross))}${kv('美股已預扣 30%', N(r.usWh))}${kv('國內債券／海外 ETF 配息', N(r.dOverseas))}${kv('海外所得合計（估）', N(a.overseas), a.overseas >= TAXC.ovs ? 'up' : '')}
         ${a.included > 0 ? kv('計入基本所得額', N(a.included)) + kv('超過免稅額 750 萬', N(a.over)) + kv('基本稅額上限（× 20%）', N(a.maxTax), a.maxTax > 0 ? 'up' : '') : ''}
         <div class="small muted">${a.included > 0 ? '海外所得全年合計已達 100 萬元，須全數計入基本所得額申報。' + (a.maxTax > 0 ? '基本稅額還要減去一般所得稅額與可扣抵的國外已納稅額（美股預扣稅），差額為正才需補繳。' : '基本所得額未超過 750 萬免稅額，通常不需繳基本稅額。') : '海外所得全年合計未達 100 萬元者免計入基本所得額。'}美股已實現損失只能抵同年度海外財產交易所得。</div></div></div>
-      ${divs.length ? `<div class="card" style="margin-top:12px"><h2>台股股利明細（對照扣繳憑單）</h2><div class="scroll-x"><table class="tbl"><thead><tr><th style="text-align:left">股票</th><th>類別</th><th>次數</th><th>配息總額</th><th>應稅比例</th><th>股利所得</th><th>二代健保</th></tr></thead><tbody>
-        ${divs.map((d) => `<tr class="click" data-go="#/s/${encodeURIComponent(d.s)}"><td class="nm" style="text-align:left">${esc(D.name(d.s))} <span class="muted small num">${esc(d.s)}</span></td><td>${esc(TAX_KINDS[d.kind][0])}</td><td class="num">${d.n}</td><td class="num">${N(d.g)}</td><td class="num">${Math.round(d.ratio * 100)}%</td><td class="num">${N(d.tx)}</td><td class="num">${d.nhi ? N(d.nhi) : '—'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      ${divs.length ? `<div class="card" style="margin-top:12px"><h2>台股配息明細（對照扣繳憑單）</h2><div class="small muted" style="margin-bottom:6px">點選列可依收益分配通知書修改配息組成；點代號開個股頁。</div><div class="scroll-x"><table class="tbl"><thead><tr><th style="text-align:left">股票</th><th>類別</th><th>次數</th><th>配息總額</th>${TAXI.keys.map((k) => `<th>${esc(taxCodeName(k))}</th>`).join('')}<th>二代健保</th></tr></thead><tbody>
+        ${divs.map((d) => `<tr class="click" data-tcs="${esc(d.s)}"><td class="nm" style="text-align:left"><a href="#/s/${encodeURIComponent(d.s)}" data-stop>${esc(D.name(d.s))}</a> <span class="muted small num">${esc(d.s)}</span>${d.custom ? ' <span class="small" style="color:var(--primary)">自訂</span>' : ''}</td><td>${esc(TAX_KINDS[d.kind][0])}</td><td class="num">${d.n}</td><td class="num">${N(d.g)}</td>${TAXI.keys.map((k) => `<td class="num">${d.parts[k] >= 0.5 ? N(d.parts[k]) : '—'}</td>`).join('')}<td class="num">${d.nhi ? N(d.nhi) : '—'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${syms.length ? `<div class="card" style="margin-top:12px"><h2>個股已實現損益</h2><div class="list">${syms.map(([sy, v]) => `<div class="it" data-go="#/s/${encodeURIComponent(sy)}"><div class="l"><div class="t1">${esc(D.name(sy))} <span class="muted small num">${esc(sy)}</span></div></div><div class="r num ${cls(v)}">${fmtSigned(v)}</div></div>`).join('')}</div></div>` : ''}
       <div class="small muted" style="margin-top:8px">本表依交易紀錄估算（不含期初持股與舊版紀錄），僅供報稅參考；請以券商年度對帳單與國稅局資料為準。數字依 115 年度規定（基本所得額免稅額 750 萬）。</div>`;
     $$('[data-tr]').forEach((b) => b.onclick = () => { S.pref.taxRate = +b.dataset.tr; savePref(); this.fill(); });
+    $$('[data-tcs]', $('#dyn')).forEach((x) => x.onclick = async (e) => { if (e.target.closest('[data-stop]')) return; if (await taxCompModal(x.dataset.tcs)) this.fill(); });
+    if ($('#txBank')) $('#txBank').onchange = () => { S.pref.taxBankInt = Math.max(0, parseFloat($('#txBank').value) || 0); savePref(); this.fill(); };
     $$('[data-go]', $('#dyn')).forEach((x) => x.onclick = () => { location.hash = x.dataset.go; });
   },
   csv() {
     const r = taxReport(this.year); const m = taxCompare(r.dTaxable, this.rate()); const a = r.amt; const R = Math.round;
-    const rows = [['項目', '金額（TWD）'], [r.year + ' 台股已實現損益', R(r.rTw)], [r.year + ' 美股已實現損益', R(r.rUs)], ['台股股利總額', R(r.dGross)], ['股利所得（應稅部分，估）', R(r.dTaxable)],
+    const rows = [['項目', '金額（TWD）'], [r.year + ' 台股已實現損益', R(r.rTw)], [r.year + ' 美股已實現損益', R(r.rUs)], ['台股配息總額', R(r.dGross)],
+      ...TAXI.keys.map((k) => { const i = TAXI.info[k]; return [(i[0] === '—' ? '' : i[0] + ' ') + i[1] + '（' + i[2] + '）', R(r.inc.byCode[k])]; }), ['二代健保計費所得（54C＋5A）', R(r.inc.nhiBase)],
+      ['其他存款利息（自填）', R(taxBankInt())], ['儲蓄投資特別扣除額（上限 27 萬，估）', R(r.inc.savingUsed)], ['扣除後應稅利息（估）', R(r.inc.interestTaxable)], ['54C 股利所得（應稅部分，估）', R(r.dTaxable)],
       ['可抵減稅額（8.5%，上限 8 萬，估）', R(m.credit)], ['二代健保補充保費', R(r.nhi)], ['國內 ETF 海外所得配息', R(r.dOverseas)], ['美股股息（稅前）', R(r.usGross)], ['美股預扣稅 30%', R(r.usWh)],
       ['海外所得合計（估）', R(a.overseas)], [`合併計稅：股利稅額增減（邊際稅率 ${R(m.rate * 100)}%，估）`, R(m.combined)], ['分開計稅：股利稅額 28%（估）', R(m.separate)],
       ['計入基本所得額的海外所得（估）', R(a.included)], ['基本稅額上限（估，未扣一般所得稅額）', R(a.maxTax)], ['手續費', R(r.fees)], ['交易稅', R(r.taxes)], [],
-      ['台股股利明細'], ['代號', '配息總額', '應稅比例', '股利所得', '二代健保'], ...Object.values(r.divs).map((d) => [d.s, R(d.g), R(d.ratio * 100) + '%', R(d.tx), R(d.nhi)]), [],
+      ['台股配息明細'], ['代號', '配息總額', '54C', '5A', '76W', '選擇權權利金', '收益平準金', '境外所得', '二代健保'], ...Object.values(r.divs).map((d) => [d.s, R(d.g), ...TAXI.keys.map((k) => R(d.parts[k] || 0)), R(d.nhi)]), [],
       ['個股已實現損益'], ['代號', '金額（TWD）'], ...Object.entries(r.bySym).map(([sy, v]) => [sy, R(v)]), [], ['本表依交易紀錄估算，僅供報稅參考，請以券商與國稅局資料為準。']];
     download(`CETFTW-${r.year}年度報稅.csv`, rows.map((x) => x.map(csvCell).join(',')).join('\n'));
   },
