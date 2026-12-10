@@ -1728,7 +1728,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"8f52e68","at":"2026-12-10 22:17"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"474e111","at":"2026-12-10 22:25"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -3069,7 +3069,6 @@ VIEWS.s = {
         <span class="sp"></span><button class="btn sm ${S.pref.boll ? 'primary' : ''}" id="boll">布林通道</button><a class="btn sm" href="#/compare/${sym}">比較</a><span class="seg" id="kopt"><button id="kpat" class="${S.pref.kpat !== false ? 'on' : ''}" title="在 K 線上標示型態">型態</button><button id="kavg" class="${S.pref.kavg !== false ? 'on' : ''}" title="顯示我的持股均價線">均價</button><button id="kxh" class="${S.pref.xh !== false ? 'on' : ''}" title="顯示十字線（價格與日期）">十字</button><button id="kma" title="設定均線週期">均線</button><button id="kdrw" class="${DRW.on ? 'on' : ''}" title="畫線工具（趨勢線、水平線、通道、斐波那契、測量…）">✎ 畫線</button><button id="ktv" class="${tvwOn() ? 'on' : ''}" title="TradingView 式看盤版面：圖表填滿視窗、左側畫線工具、右側自選清單（Esc 離開）">▣ 看盤</button><button id="ktvs" class="tvonly ${S.pref.tvSide === false ? '' : 'on'}" title="顯示或收合右側自選清單">清單</button><button id="kfs" title="全螢幕">⛶</button><button id="kpng" title="下載圖表圖片">⤓</button></span><span class="seg" id="zm" title="滑鼠滾輪縮放、拖曳平移、雙擊還原"><button data-z="0.7">＋</button><button data-z="1.4">－</button><button data-z="0">還原</button><button data-h="1.15" title="畫布加高（Ctrl＋滾輪、拖曳圖表下緣把手）">⇕＋</button><button data-h="0.87" title="畫布減高">⇕－</button></span>
         <div class="seg" id="sb">${['KD', 'RSI', 'MACD'].map((k) => `<button data-s="${k}" class="${S.pref.sub === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
         <div id="drwBar"></div><div class="chart-wrap"><canvas></canvas><div class="chart-tip"></div></div><div id="tvSide"></div><div class="row between small muted" style="margin-top:10px"><span id="cmsg"></span><span class="zinfo"></span><span class="d-only">滾輪縮放 K 棒 · Ctrl＋滾輪或拖曳下緣調整畫布高度 · 價格軸滾輪／拖曳縮放價格 · 拖曳平移 · 雙擊還原</span></div></div>
-      <div id="kfxC" style="margin-top:12px"></div>
       ${(S.pref.stabL || {}).pos === 'top' ? '' : stabBar(this)}
       <div id="si" class="grid g2 stack" style="margin-top:12px"></div>`;
   },
@@ -3113,7 +3112,7 @@ VIEWS.s = {
     sqmInject(); if (this._io) this._io.disconnect();
     this._io = new IntersectionObserver(([en]) => { const m = $('#shd'); if (m) m.classList.toggle('stuck', !en.isIntersecting && en.boundingClientRect.top < 0); });
     if ($('#shdS')) this._io.observe($('#shdS'));
-    this.chart(); this.info(); this.tags(); kfxMount($('#kfxC'), sym);
+    this.chart(); this.info(); this.tags(); // 即時 K 棒卡已自網頁版移除（使用者指定，App 保留；kfx* 函式保留為 App 對照）
     this._rs = () => this.chart(); window.addEventListener('resize', this._rs);
   },
   leave() { tvwOff(); DRW.on = false; DRW.draft = null; DRW.drag = null; DRW.sel = null; DRW.lay = false; DRW.tool = 'cursor'; DRW.wrap = null; if (this._io) { this._io.disconnect(); this._io = null; } window.removeEventListener('resize', this._rs); document.removeEventListener('fullscreenchange', this._fs); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
