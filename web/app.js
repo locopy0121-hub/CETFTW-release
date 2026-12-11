@@ -473,7 +473,7 @@ const MIS = 'https://mis.twse.com.tw/stock/api/getStockInfo.jsp?json=1&delay=0&e
 const YC = 'https://query1.finance.yahoo.com/v8/finance/chart/';
 // ───────── 台指期／小台指（網頁版）：富果期權 API，瀏覽器以使用者的富果金鑰直連（金鑰不經本站）；與 App FutStream 同規則 ─────────
 // 代號用 TXF=F／MXF=F（含「=」，沿用指數／期貨在各頁的排除規則，不會被當成美股）；近月＝結算日（每月第三個週三）13:30 後換下個月
-const FUT_SYM = { 'TXF=F': ['TXF', '台指期（近月）'], 'MXF=F': ['MXF', '小台指（近月）'], 'EXF=F': ['EXF', '電子期（近月）'], 'FXF=F': ['FXF', '金融期（近月）'], 'TXFP=F': ['TXF', '台指期盤後（近月）', 1], 'MXFP=F': ['MXF', '小台指盤後（近月）', 1] }; // 第 3 欄 1＝固定盤後時段（玩股網 WTXP&）
+const FUT_SYM = { 'TXF=F': ['TXF', '台指期（近月）'], 'MXF=F': ['MXF', '小台指（近月）'], 'EXF=F': ['EXF', '電子期（近月）'], 'FXF=F': ['FXF', '金融期（近月）'], 'TXFP=F': ['TXF', '台指期盤後（近月）', 1], 'MXFP=F': ['MXF', '小台指盤後（近月）', 1], 'TMF=F': ['TMF', '微台指（近月）'], 'TMFP=F': ['TMF', '微台指盤後（近月）', 1] }; // 第 3 欄 1＝固定盤後時段（玩股網 WTXP&）
 const FUT = { c: {}, p: {}, q: {}, err: '', warned: false };
 function futNearMonth(p, now = Date.now()) {
   const t = new Date(now + 8 * 3600e3); let y = t.getUTCFullYear(), m = t.getUTCMonth();
@@ -540,7 +540,8 @@ async function futChart0(sym, range, interval, ck, hit) {
 function futWarn() { if (FUT.warned || !FUT.err) return; FUT.warned = true; toast(FUT.err, 5000); }
 /** 搜尋別名：黃金、原油等國際商品（Yahoo 期貨代號）與台指期；名稱或關鍵字含輸入文字即列出 */
 const SYM_ALIAS = [['TXF=F', '台指期（近月）', '台指期 台期指 台指 大台 期貨 TX TXF WTX&'], ['TXFP=F', '台指期盤後（近月）', '台指期盤後 台指期夜盤 台指盤後 台指夜盤 夜盤 盤後 期貨 WTXP& TXFP'],
-  ['MXF=F', '小台指（近月）', '小台指 小台 期貨 MTX MXF WMT&'], ['MXFP=F', '小台指盤後（近月）', '小台指盤後 小台盤後 小台夜盤 夜盤 盤後 期貨 WMTP& MXFP'], ['EXF=F', '電子期（近月）', '電子期 電子期貨 期貨 TE EXF'], ['FXF=F', '金融期（近月）', '金融期 金融期貨 期貨 TF FXF'],
+  ['MXF=F', '小台指（近月）', '小台指 小台 期貨 MTX MXF WMT&'], ['MXFP=F', '小台指盤後（近月）', '小台指盤後 小台盤後 小台夜盤 夜盤 盤後 期貨 WMTP& MXFP'],
+  ['TMF=F', '微台指（近月）', '微台指 微台 微型台指 期貨 TMF'], ['TMFP=F', '微台指盤後（近月）', '微台指盤後 微台盤後 微台夜盤 夜盤 盤後 期貨 TMFP'], ['EXF=F', '電子期（近月）', '電子期 電子期貨 期貨 TE EXF'], ['FXF=F', '金融期（近月）', '金融期 金融期貨 期貨 TF FXF'],
   ['GC=F', '黃金期貨（COMEX）', '黃金 金價 金 GOLD XAU'], ['SI=F', '白銀期貨（COMEX）', '白銀 銀價 SILVER XAG'], ['CL=F', '原油期貨（WTI）', '原油 石油 油價 WTI OIL'],
   ['BZ=F', '布蘭特原油期貨', '布蘭特 原油 BRENT'], ['NG=F', '天然氣期貨', '天然氣 NATURAL GAS'], ['HG=F', '銅期貨', '銅 COPPER'], ['PL=F', '白金期貨', '白金 鉑 PLATINUM'],
   ['ES=F', 'S&P 500 期貨', '標普 期貨 SP500 ES'], ['NQ=F', '那斯達克期貨', '那斯達克 那指 期貨 NQ'], ['YM=F', '道瓊期貨', '道瓊 期貨 YM'], ['DX-Y.NYB', '美元指數', '美元指數 DXY'],
@@ -1804,7 +1805,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.493","sha":"cb4ed61","at":"2026-12-11 00:42"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"db71795","at":"2026-12-11 10:10"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
