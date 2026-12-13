@@ -1805,7 +1805,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"c63e518","at":"2026-12-14 00:29"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"b5ae83a","at":"2026-12-14 00:40"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -5635,7 +5635,7 @@ function taxIncome(items, bank = 0) {
 }
 // ── ETF 收益分配組成（證交所 ETF e添富「配息清單」＝投信第二階段公告的股利／利息／收益平準金／已實現資本利得／其他占比） ──
 // 列：[除息日, 發放日, 每單位金額, 股利%, 利息%, 平準金%, 資本利得%, 其他%]（尚未公告＝金額 0、占比全 0）。
-// 來源順序：發佈站 /api/etfcomp（Worker 每日累積）→ /api/q 直接解析證交所頁面；結果累積在本機 store 'etfc'（不同步）。案例 web/test/etfc_cases.mjs
+// 來源順序：發佈站 /api/etfcomp（Worker 每日累積）→ /api/q 直接解析證交所頁面；結果累積在本機 store 'etfc'（不同步，24 期）。案例 web/test/etfc_cases.mjs
 const ETFC = { url: 'https://www.twse.com.tw/zh/ETFortune/dividendList', d: null, at: 0, p: null, err: '' };
 function etfcRoc(s) { const m = /(\d{2,3})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/.exec(s || ''); return m ? (1911 + +m[1]) + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : ''; }
 function etfcSum(r) { return r ? r[3] + r[4] + r[5] + r[6] + r[7] : 0; }
@@ -5655,12 +5655,12 @@ function etfcParse(html) {
   for (const s in out) out[s].sort((x, y) => (x[0] < y[0] ? -1 : 1));
   return out;
 }
-/** 合併新抓到的資料：同一除息日以有公告占比者優先，每檔保留最近 16 期 */
+/** 合併新抓到的資料：同一除息日以有公告占比者優先，每檔保留最近 24 期（月配息 ETF 也留得到前一整年） */
 function etfcMerge(a, b) {
   const o = Object.assign({}, a || {});
   for (const s in b || {}) { const m = new Map((o[s] || []).map((r) => [r[0], r]));
     for (const r of b[s]) { const x = m.get(r[0]); if (!x || etfcSum(r) > 0 || (!etfcSum(x) && r[2] >= x[2])) m.set(r[0], r); }
-    o[s] = [...m.values()].sort((x, y) => (x[0] < y[0] ? -1 : 1)).slice(-16); }
+    o[s] = [...m.values()].sort((x, y) => (x[0] < y[0] ? -1 : 1)).slice(-24); }
   return o;
 }
 /** 公告五項 → 所得類別（海外／債券型：股利、利息、資本利得、其他都是境外所得；權利金型：其他＝選擇權權利金；其他類型：其他併入 76W） */
