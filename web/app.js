@@ -1805,7 +1805,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.517","sha":"f7bf8f3","at":"2026-12-15 10:23"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"859d01d","at":"2026-12-15 16:14"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -4678,7 +4678,7 @@ async function aiPanel(el, sym, force = false, useAi = false) {
   const ck = sym + '_' + m.latestTradingDate; let r = aiCacheGet(ck); let err = '';
   const chain = aiChain();
   if ((useAi || (r && r._source === 'ai')) && chain.length && (force || !r)) {
-    r = null; el.querySelector('.muted').textContent = 'AI 解讀中…（' + chain[0][1] + '）';
+    r = null; el.querySelector('.muted').textContent = 'AI 解讀中…';
     const sys = await skillPrompt().catch(() => '');
     for (const p of chain) {
       try { const o = await aiCall(p, sys, '以下是本地預計算的指標 JSON，請依規範輸出：\n' + JSON.stringify(m)); const rep = parseReport(o.text); if (!rep) throw new Error('回應不是有效 JSON'); r = { ...rep, _source: 'ai', _model: o.model, _at: Date.now() }; aiCachePut(ck, r); break; }
@@ -4687,7 +4687,7 @@ async function aiPanel(el, sym, force = false, useAi = false) {
   }
   if (!r || r._source !== 'ai') r = localReport(m);
   if (!el.isConnected) return;
-  el.innerHTML = `<div class="card"><h2>AI 個股體檢<span class="r small muted">${r._source === 'ai' ? esc(r._model || '') + ' · ' + hm(r._at) : '本地規則'}　${esc(m.latestTradingDate)}</span></h2>
+  el.innerHTML = `<div class="card"><h2>AI 個股體檢<span class="r small muted">${r._source === 'ai' ? 'AI · ' + hm(r._at) : '本地規則'}　${esc(m.latestTradingDate)}</span></h2>
     ${err ? `<div class="notice" style="margin-bottom:10px">AI 解讀失敗，改用本地規則。${esc(err)}</div>` : ''}${reportHtml(r, m)}
     <div class="row wrap" style="margin-top:12px">${chain.length ? `<button class="btn sm primary" id="aiGo">${r._source === 'ai' ? '重新分析' : 'AI 解讀'}</button>` : `<a class="btn sm" href="#/settings">設定 AI 金鑰 ›</a>`}
       <button class="btn sm" id="aiJson">指標 JSON</button><span class="sp"></span><span class="small muted">數字皆由本地計算，AI 只負責解讀；非投資建議。</span></div>
@@ -4704,7 +4704,7 @@ function keySrcHtml(k, sysOn, desc) {
 }
 function aiSettingsHtml() {
   const off = new Set(S.pref.aiOff || []);
-  const sysDesc = aiShared() ? S.sk.ai.join('、') + '，今日剩 ' + S.sk.aiLeft + ' / ' + S.sk.aiLimit + ' 次' : '';
+  const sysDesc = aiShared() ? '今日剩 ' + S.sk.aiLeft + ' / ' + S.sk.aiLimit + ' 次' : '';
   return `<div class="card"><h2>AI 個股體檢</h2>
     ${keySrcHtml('aiSrc', aiShared(), { auto: '自己有金鑰時優先用自己的，沒有或失敗才用系統提供的 AI（' + sysDesc + '）。系統金鑰由管理員保管，不會傳到瀏覽器。', system: '只用系統提供的 AI（' + sysDesc + '），不使用下方自己的金鑰。', own: '只用下方自己設定的金鑰，不使用系統提供的 AI。' })}
     <div class="small muted" style="margin-bottom:8px">依序嘗試已啟用且有金鑰的服務（Agnes AI 優先）。金鑰只加密保存在這個瀏覽器，不會上傳或同步到手機；手機 App 的金鑰需在 App 內另外設定。</div>
