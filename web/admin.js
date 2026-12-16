@@ -68,7 +68,7 @@ async function logout(msg) {
 
 // ───────── 主畫面 ─────────
 /** 網頁版本（發布時由 .github/public/sync.sh 填入） */
-const WEB_VER = /*WEBVER*/{"v":"","sha":"8c68ce3","at":"2026-12-16 12:54"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"04d06f7","at":"2026-12-16 14:58"};
 const verText = () => (WEB_VER ? (WEB_VER.v ? (/^v/i.test(WEB_VER.v) ? WEB_VER.v : 'v' + WEB_VER.v) + ' · ' : '') + WEB_VER.sha + (WEB_VER.at ? ' · ' + WEB_VER.at : '') : '開發版');
 const TABS = [['home', '總覽'], ['req', '申請'], ['trade', '交易'], ['msg', '訊息'], ['mem', '會員'], ['pol', '政策'], ['tier', '會員等級'], ['rel', '發布'], ['line', 'LINE'], ['forum', '討論區'], ['job', '工作紀錄']];
 /** 功能位元（與 App License.Feature 順序相同，不可調整） */
@@ -470,20 +470,21 @@ const lineSetup = {
 };
 
 const RC_NAMES = ['經典盤後', '六格數據磚', '漲跌分布圖', '類股強弱', '三大法人', '看漲／看跌名單', '報紙頭條', '多空溫度計', 'ETF 專刊', '收盤＋明日行事曆', '外資買賣超前十', '投信買賣超前十', '三大法人買賣超', '晨報・美股總覽', '國際股市', '原物料・匯率・公債', '融資融券', '熱門當沖', 'ETF 成交值前十', '強弱勢股'];
-// 每日圖卡清單（App ReportCardPlan：R 今日輪替、0～11 樣式、L 報表長圖；LINE 一次最多 5 則，文字算 1 則）
+// 每日圖卡清單（App ReportCardPlan：R 今日輪替、0～19 樣式、L 報表長圖；張數不設限，超過 5 則分批群發、每批各扣額度）
 function rbCardList(rb) {
   S.lineRb = rb;
   const l = Array.isArray(rb.cl) ? rb.cl : []; const txt = rb.ct !== false;
   const nm = (t) => t === 'R' ? (rb.rot || '今日輪替') : t === 'L' ? '報表長圖' : String(Number(t) + 1).padStart(2, '0') + ' ' + (RC_NAMES[Number(t)] || '?');
   const all = ['R', ...RC_NAMES.map((_, k) => String(k)), 'L'];
-  const cap = txt ? 4 : 5;
+  const nMsg = l.length + (txt ? 1 : 0); const nB = Math.ceil(nMsg / 5);
   return `<div class="small text2" style="margin-top:10px">每日圖卡清單（勾選一次，之後每個交易日自動產生當天圖卡，依勾選順序群發）</div>
     ${sw('data-rct', txt, '發送文字摘要', txt ? '圖卡後附原本文字摘要（含完整報表連結）' : '只發圖卡；當天沒有圖卡可發時仍發文字')}
-    <div class="small" style="margin-top:6px;color:var(--primary,#7fa6ff)">每天群發（${l.length + (txt ? 1 : 0)}／5 則）：${l.length ? l.map((t, i) => (i + 1) + '.' + esc(nm(t))).join('　') : '（未選圖卡）'}${txt ? '　＋文字' : ''}</div>
-    <div style="margin-top:4px">${all.map((t) => { const k = l.indexOf(t); const on = k >= 0; const dis = !on && l.length >= cap;
+    <div class="small" style="margin-top:6px;color:var(--primary,#7fa6ff)">每天群發（共 ${nMsg} 則${nB > 1 ? '，分 ' + nB + ' 次' : ''}）：${l.length ? l.map((t, i) => (i + 1) + '.' + esc(nm(t))).join('　') : '（未選圖卡）'}${txt ? '　＋文字' : ''}</div>
+    <div style="margin-top:4px">${all.map((t) => { const k = l.indexOf(t); const on = k >= 0; const dis = false;
       return `<div class="row" data-rck="${t}" style="gap:8px;padding:5px 2px;cursor:${dis ? 'not-allowed' : 'pointer'};opacity:${dis ? .45 : 1}">
         <span style="display:inline-flex;width:22px;height:22px;border-radius:6px;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:${on ? 'var(--primary,#5b7cff)' : 'var(--line,#334)'};color:#fff">${on ? k + 1 : ''}</span>
         <span style="flex:1;${on ? 'font-weight:700' : ''}">${esc(nm(t))}</span>${on && k > 0 ? `<button class="btn sm" data-rcu="${t}">↑</button>` : ''}</div>`; }).join('')}</div>
+    ${nB > 1 ? `<div class="small" style="color:var(--red,#e5484d);margin-top:4px">超過 5 則會分 ${nB} 次群發，每次都扣每位好友 1 則額度（用量為 ${nB} 倍）。</div>` : ''}
     <div class="field" style="margin-top:6px"><label>13 三大法人買賣超：每家列幾名</label><select data-r3n>${[5, 10].map((n) => `<option value="${n}" ${(rb.i3n || 5) === n ? 'selected' : ''}>前 ${n} 名${n === 10 ? '（加長版）' : '（單張 4:5）'}</option>`).join('')}</select></div>
     <div class="small muted">法人資料尚未公布時法人圖卡自動略過；「今日輪替」與已勾選的同款只發一次。預覽與分享請在管理員版 App：會員 › LINE › 群發。</div>`;
 }
