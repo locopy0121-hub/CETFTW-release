@@ -68,7 +68,7 @@ async function logout(msg) {
 
 // ───────── 主畫面 ─────────
 /** 網頁版本（發布時由 .github/public/sync.sh 填入） */
-const WEB_VER = /*WEBVER*/{"v":"","sha":"859d01d","at":"2026-12-15 16:14"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"8c68ce3","at":"2026-12-16 12:54"};
 const verText = () => (WEB_VER ? (WEB_VER.v ? (/^v/i.test(WEB_VER.v) ? WEB_VER.v : 'v' + WEB_VER.v) + ' · ' : '') + WEB_VER.sha + (WEB_VER.at ? ' · ' + WEB_VER.at : '') : '開發版');
 const TABS = [['home', '總覽'], ['req', '申請'], ['trade', '交易'], ['msg', '訊息'], ['mem', '會員'], ['pol', '政策'], ['tier', '會員等級'], ['rel', '發布'], ['line', 'LINE'], ['forum', '討論區'], ['job', '工作紀錄']];
 /** 功能位元（與 App License.Feature 順序相同，不可調整） */
@@ -469,7 +469,7 @@ const lineSetup = {
   bind() {},
 };
 
-const RC_NAMES = ['經典盤後', '六格數據磚', '漲跌分布圖', '類股強弱', '三大法人', '看漲／看跌名單', '報紙頭條', '多空溫度計', 'ETF 專刊', '收盤＋明日行事曆', '外資買賣超前十', '投信買賣超前十', '三大法人買賣超'];
+const RC_NAMES = ['經典盤後', '六格數據磚', '漲跌分布圖', '類股強弱', '三大法人', '看漲／看跌名單', '報紙頭條', '多空溫度計', 'ETF 專刊', '收盤＋明日行事曆', '外資買賣超前十', '投信買賣超前十', '三大法人買賣超', '晨報・美股總覽', '國際股市', '原物料・匯率・公債', '融資融券', '熱門當沖', 'ETF 成交值前十', '強弱勢股'];
 // 每日圖卡清單（App ReportCardPlan：R 今日輪替、0～11 樣式、L 報表長圖；LINE 一次最多 5 則，文字算 1 則）
 function rbCardList(rb) {
   S.lineRb = rb;
