@@ -1805,7 +1805,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"e5b916a","at":"2026-12-19 09:27"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"a27ea8e","at":"2026-12-19 09:33"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -4370,7 +4370,7 @@ async function tmDay(d, need, box) {
     if (j && j.stat === 'OK' && j.data) { const g = (f) => { const r = j.data.find(f); return r ? nn(r[3]) : null; }; const a = g((r) => String(r[0]).startsWith('外資及陸資')), b = g((r) => r[0] === '投信'); if (a != null) { o.fi = a; o.it = b || 0; o.net = a + (b || 0); } } }
   if (need.includes('mg') && o.mg == null) { const j = await px(T + 'marginTrading/MI_MARGN?date=' + y + '&selectType=MS&response=json', ttl).catch(() => null);
     const r = (((j && j.tables) || [])[0] || {}).data; const x = r && r.find((k) => String(k[0]).startsWith('融資金額')); if (x && nn(x[5]) > 0) { o.mg = nn(x[5]); o.mg0 = nn(x[4]); } }
-  if (need.includes('fut') && o.fo == null) { const q = encodeURIComponent(d.replace(/-/g, '/')); const t = await px('https://www.taifex.com.tw/cht/3/futContractsDateExcel?queryStartDate=' + q + '&queryEndDate=' + q + '&commodityId=TXF', ttl, 'text').catch(() => ''); const v = tmFutNet(t, d); if (v != null) o.fo = v; }
+  if (need.includes('fut') && o.fo == null) { const q = encodeURIComponent(d.replace(/-/g, '/')); const t = await px('https://www.taifex.com.tw/cht/3/futContractsDateExcel?queryType=1&doQuery=1&queryDate=' + q + '&commodityId=TXF', ttl, 'text').catch(() => ''); const v = tmFutNet(t, d); if (v != null) o.fo = v; }
 }
 /** 期交所「三大法人-區分各期貨契約」：臺股期貨的外資未平倉多空淨額口數；只看文字順序（不依賴標籤是否成對），外資後 12 個數字的第 11 個；日期不符回 null */
 function tmFutNet(html, d) {
