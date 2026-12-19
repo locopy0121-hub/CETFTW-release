@@ -1805,7 +1805,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"","sha":"7892633","at":"2026-12-19 09:19"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"e5b916a","at":"2026-12-19 09:27"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -4348,6 +4348,10 @@ async function tmBars(sym, tz, range = '5y') {
   ts.forEach((t, i) => { if (!(c[i] > 0)) return; const k = new Date(t * 1000).toLocaleDateString('en-CA', { timeZone: tz }); if (d[d.length - 1] === k) v[v.length - 1] = c[i]; else { d.push(k); v.push(c[i]); } });
   return { d, c: v };
 }
+/** 櫃買指數日線：Yahoo 無資料，改用 FinMind（TPEx） */
+async function tmOtc(span = 1900) { const l = await fmGet('TaiwanStockPrice', 'TPEx', span).catch(() => []); const a = l.filter((o) => o.close > 0).sort((x, y) => (x.date < y.date ? -1 : 1)); return { d: a.map((o) => o.date), c: a.map((o) => +o.close) }; }
+/** Yahoo 加權日線常缺最近一兩天：用證交所每日收盤補上 */
+function tmFill(b, days) { const m = new Map(b.d.map((d, i) => [d, b.c[i]])); const from = b.d[0] || ''; days.forEach((x) => { if (x.ix > 0 && x.d >= from) m.set(x.d, x.ix); }); const d = [...m.keys()].sort(); return { d, c: d.map((k) => m.get(k)) }; }
 /** 美股日線：盤中那一根未收完，剔除 */
 async function tmUs(sym, range) { const b = await tmBars(sym, 'America/New_York', range); if (usPhase().k === 'REG' && b.d[b.d.length - 1] === nyDate(Date.now())) { b.d.pop(); b.c.pop(); } return b; }
 const tmChg = (b) => { const n = b.c.length; return n > 1 ? (b.c[n - 1] / b.c[n - 2] - 1) * 100 : null; };
@@ -4368,11 +4372,12 @@ async function tmDay(d, need, box) {
     const r = (((j && j.tables) || [])[0] || {}).data; const x = r && r.find((k) => String(k[0]).startsWith('融資金額')); if (x && nn(x[5]) > 0) { o.mg = nn(x[5]); o.mg0 = nn(x[4]); } }
   if (need.includes('fut') && o.fo == null) { const q = encodeURIComponent(d.replace(/-/g, '/')); const t = await px('https://www.taifex.com.tw/cht/3/futContractsDateExcel?queryStartDate=' + q + '&queryEndDate=' + q + '&commodityId=TXF', ttl, 'text').catch(() => ''); const v = tmFutNet(t, d); if (v != null) o.fo = v; }
 }
-/** 期交所「三大法人-區分各期貨契約」：臺股期貨的外資未平倉多空淨額口數（第一個外資列倒數第 2 欄）；日期不符回 null */
+/** 期交所「三大法人-區分各期貨契約」：臺股期貨的外資未平倉多空淨額口數；只看文字順序（不依賴標籤是否成對），外資後 12 個數字的第 11 個；日期不符回 null */
 function tmFutNet(html, d) {
-  if (!html || !html.includes(d.replace(/-/g, '/'))) return null; const i = html.indexOf('臺股期貨'); if (i < 0) return null;
-  const tr = (html.slice(i).match(/<tr[\s\S]*?<\/tr>/gi) || []).find((x) => x.includes('外資')); if (!tr) return null;
-  const c = (tr.match(/<t[dh][\s\S]*?<\/t[dh]>/gi) || []).map((x) => x.replace(/<[^>]+>/g, '').replace(/[\s,]/g, '')); const v = parseFloat(c[c.length - 2]); return c.length >= 13 && isFinite(v) ? v : null;
+  const k = String(html || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').split(/\s+/).filter(Boolean);
+  if (!k.join('').includes('日期' + d.replace(/-/g, '/'))) return null;
+  const i = k.findIndex((x, q) => /^[臺台]股期貨$/.test(x) || (/^[臺台]股$/.test(x) && k[q + 1] === '期貨')); if (i < 0) return null; const f = k.indexOf('外資', i); if (f < 0) return null;
+  const v = k.slice(f + 1, f + 13).map(nn); return v.length === 12 && v.every((x) => x != null) ? v[10] : null;
 }
 /** 臺指選擇權波動率指數：期交所每月檔（只提供最近約 4 個月） */
 async function tmTvix() {
@@ -4389,8 +4394,8 @@ async function tmTsmc(day, prevIx) {
   return t ? tmContrib(t.g, sh['2330'], cap, prevIx) : null;
 }
 async function tmCalc() {
-  const [tw, otc, sox, vix, gspc, dji, ixic, tsm, tv, days] = await Promise.all([tmBars('^TWII', 'Asia/Taipei'), tmBars('^TWOII', 'Asia/Taipei'), tmUs('^SOX'), tmUs('^VIX'), tmUs('^GSPC', '1mo'), tmUs('^DJI', '1mo'), tmUs('^IXIC', '1mo'), tmUs('TSM', '1mo'), tmTvix(), tmDays()]);
-  const live = twOpen() && tw.d[tw.d.length - 1] === tmIso(new Date(Date.now() + 8 * 3600000)); const box = store.get('tm_days', {}); const L = days.slice(-6), last5 = L.slice(-5);
+  const [tw0, otc, sox, vix, gspc, dji, ixic, tsm, tv, days] = await Promise.all([tmBars('^TWII', 'Asia/Taipei'), tmOtc(), tmUs('^SOX'), tmUs('^VIX'), tmUs('^GSPC', '1mo'), tmUs('^DJI', '1mo'), tmUs('^IXIC', '1mo'), tmUs('TSM', '1mo'), tmTvix(), tmDays()]);
+  const tw = tmFill(tw0, days); const live = twOpen() && tw.d[tw.d.length - 1] === tmIso(new Date(Date.now() + 8 * 3600000)); const box = store.get('tm_days', {}); const L = days.slice(-6), last5 = L.slice(-5);
   // 一次最多 2 天並行，避免證交所限流
   for (let i = 0; i < L.length; i += 2) await Promise.all(L.slice(i, i + 2).map((x, j) => { const k = i + j; return tmDay(x.d, (L.length < 6 || k > 0 ? ['br', 'chip'] : []).concat(k === 0 || k >= L.length - 2 ? ['mg', 'fut'] : []), box); }));
   const keep = Object.keys(box).sort().slice(-40); store.set('tm_days', Object.fromEntries(keep.map((k) => [k, box[k]])));
@@ -4403,7 +4408,7 @@ async function tmCalc() {
   const R = tmScore(sc); const D0 = L[L.length - 1] || null; const n = (a) => a.c[a.c.length - 1];
   const pts = D0 && D0.ix ? await tmTsmc(D0.d, D0.ix - D0.ch).catch(() => null) : null;
   const ser = tmSeries(tw, otc, sox, vix).filter(Boolean).slice(-61);
-  const nf = await fetchUs('TXFP=F').catch(() => null);
+  const nf = aiHas('fugle') ? await fetchUs('TXFP=F').catch(() => null) : null;
   return { ver: TM_VER, at: Date.now(), live, day: live ? tw.d[tw.d.length - 1] : D0 ? D0.d : tw.d[tw.d.length - 1] || '', usDay: sox.d[sox.d.length - 1] || '', sc, score: R.score, w: R.w, miss: R.miss,
     raw: { netPct, futChg, fo: f1 && f1.v, brPct, up: D0 && B(D0).up, dn: D0 && B(D0).dn, mgPct, mgD: m1 && m1.d, vix: n(vix), tvix: n(tv), tvN: tv.c.length, nDay: ch.length },
     on: { sox: tmChg(sox), vix: tmChg(vix), tsm: tmChg(tsm), dji: tmChg(dji), gspc: tmChg(gspc), ixic: tmChg(ixic), nf: nf && nf.price && nf.prev ? nf.price - nf.prev : null }, ix: D0 && { v: D0.ix, ch: D0.ch }, ts: pts, ser: ser.map((x) => [x.d, Math.round(x.s * 10) / 10, x.c]) };
@@ -4451,24 +4456,24 @@ VIEWS.thermo = {
     const v = TM.v, el = $('#dyn'); if (!el) return; if (!v || v.score == null) { el.innerHTML = `<div class="card empty">資料不足，暫時無法計算溫度。${esc(TM.err || '請稍後按「重新整理」。')}</div>`; return; }
     if (el.dataset.at === String(v.at) && el.dataset.e === TM.err) return; el.dataset.at = v.at; el.dataset.e = TM.err; const s = v.sc, r = v.raw, k = tmShockOf(v);
     const tr = s.tw == null ? null : s.otc == null ? s.tw : (s.tw * 15 + s.otc * 5) / 20; const sg = (x, d, u) => (x == null ? '—' : fmtSigned(x, d) + u);
-    const rows = [['法人籌碼', `外資＋投信近 ${r.nDay} 日 ${sg(r.netPct, 2, '% 成交值')}；外資台指期 5 日 ${sg(r.futChg, 0, ' 口')}`, 25, s.chip], ['趨勢動能', '加權 15%、櫃買 5%，對 20／60／240 日線乖離的一年位階', 20, tr], ['市場廣度', `上市股票近 5 日上漲占比平均 ${r.brPct == null ? '—' : r.brPct.toFixed(0) + '%'}`, 20, s.br],
+    const rows = [['法人籌碼', `外資＋投信近 ${r.nDay} 日 ${sg(r.netPct, 2, '% 成交值')}；外資台指期 5 日 ${sg(r.futChg, 0, ' 口')}${r.fo == null ? '' : '（淨部位 ' + fmtSigned(r.fo, 0) + '）'}`, 25, s.chip], ['趨勢動能', s.otc == null ? '加權指數對 20／60／240 日線乖離的一年位階（櫃買暫缺）' : '加權 15%、櫃買 5%，對 20／60／240 日線乖離的一年位階', 20, tr], ['市場廣度', `上市股票近 5 日上漲占比平均 ${r.brPct == null ? '—' : r.brPct.toFixed(0) + '%'}`, 20, s.br],
       ['費半趨勢', '對 20／60 日線乖離的一年位階', 10, s.sox], ['美國 VIX', `${r.vix ? fmt(r.vix, 2) : '—'}，反向計分（越低越熱）`, 10, s.vix], ['台股波動', `臺指波動率 ${r.tvix ? fmt(r.tvix, 2) : '—'}，近 4 個月位階，反向計分`, 10, s.tvix], ['融資槓桿', `融資餘額 5 日 ${sg(r.mgPct, 2, '%')}${r.mgD ? '（' + r.mgD.slice(5).replace('-', '/') + '）' : ''}`, 5, s.mg]];
     const got = rows.filter((x) => x[3] != null).length; const E = v.ser, at = (n) => (E.length > n ? E[E.length - 1 - n][1] : null), e0 = at(0);
-    const q = (n, x, d, u, h = '') => `<div><div class="small muted">${n}</div><div class="num ${cls(x)}" style="font-size:18px;font-weight:700">${x == null ? '<span class="muted">' + (h || '—') + '</span>' : arrow(x) + ' ' + fmt(Math.abs(x), d) + u}</div></div>`;
+    const q = (n, x, d, u, h = '') => `<div><div class="small muted">${n}</div><div class="num ${cls(x)}" style="font-size:17px;font-weight:700;white-space:nowrap;letter-spacing:-.02em">${x == null ? '<span class="muted">' + (h || '—') + '</span>' : arrow(x) + ' ' + fmt(Math.abs(x), d) + u}</div></div>`;
     const sd = v.ix && v.ts != null && Math.sign(v.ts) === Math.sign(v.ix.ch) && v.ix.ch ? v.ts / v.ix.ch * 100 : null;
     el.innerHTML = `${TM.err ? `<div class="card small" style="margin-bottom:12px;color:var(--warn)">${esc(TM.err)}</div>` : ''}<div class="grid g2 stack">
       <div class="card"><div class="row between small muted wrap"><span>${v.live ? '盤中估算（籌碼、廣度、融資為前一交易日）' : esc(v.day.replace(/-/g, '/')) + ' 盤後'}</span><span>資料 ${got}／7 項</span></div>
         <div style="display:flex;align-items:flex-end;gap:14px;margin:14px 0 16px"><span class="num" style="font-size:84px;line-height:.85;font-weight:800">${Math.round(v.score)}</span><div><div style="font-size:26px;font-weight:800"><i style="display:inline-block;width:16px;height:16px;border-radius:5px;background:${tmC(v.score)};margin-right:8px"></i>${TM_ZONE[tmZone(v.score)][0]}</div><div class="small muted">滿分 100</div></div></div>${tmScale(v.score)}
         <div class="text2" style="margin-top:14px">${esc(tmLine(v))}。</div>${got < 7 ? `<div class="small" style="margin-top:6px;color:var(--warn)">資料不完整：缺 ${rows.filter((x) => x[3] == null).map((x) => x[0]).join('、')}，其餘項目依權重重新分配。</div>` : ''}</div>
       <div class="card"><h2>隔夜衝擊<span class="r muted">美股 ${esc(v.usDay.slice(5).replace('-', '/'))} 收盤</span></h2><div class="row wrap" style="gap:10px;margin-bottom:14px"><i style="width:22px;height:22px;border-radius:50%;background:${k.c}"></i><b style="font-size:20px">${k.t}${k.tag ? '・' + k.tag : ''}</b><span class="small muted">${k.why.length ? esc(k.why.join('、')) : k.lv === 0 ? '費半波動未達 2%、VIX 升幅未達 10%' : ''}</span></div>
-        <div class="grid" style="grid-template-columns:1fr 1fr">${q('費城半導體', v.on.sox, 2, '%')}${q('美國 VIX', v.on.vix, 2, '%')}${q('台積電 ADR', v.on.tsm, 2, '%')}${q('台指期夜盤', v.on.nf, 0, ' 點', '未取得')}</div><div style="height:1px;background:var(--border);margin:14px 0"></div><div class="grid" style="grid-template-columns:1fr 1fr 1fr">${q('道瓊', v.on.dji, 2, '%')}${q('S&amp;P 500', v.on.gspc, 2, '%')}${q('那斯達克', v.on.ixic, 2, '%')}</div><div class="small muted" style="margin-top:10px">道瓊、S&amp;P 500、那斯達克只供對照，不計入溫度。</div></div>
+        <div class="grid" style="grid-template-columns:1fr 1fr">${q('費城半導體', v.on.sox, 2, '%')}${q('美國 VIX', v.on.vix, 2, '%')}${q('台積電 ADR', v.on.tsm, 2, '%')}${q('台指期夜盤', v.on.nf, 0, ' 點', '需行情金鑰')}</div><div style="height:1px;background:var(--border);margin:14px 0"></div><div class="grid" style="grid-template-columns:1fr 1fr 1fr">${q('道瓊', v.on.dji, 2, '%')}${q('S&amp;P 500', v.on.gspc, 2, '%')}${q('那斯達克', v.on.ixic, 2, '%')}</div><div class="small muted" style="margin-top:10px">道瓊、S&amp;P 500、那斯達克只供對照，不計入溫度。</div></div>
       <div class="card"><h2>溫度從哪裡來<span class="r muted">分數 0–100</span></h2>${rows.map(([n, d, w, x]) => `<div style="margin-top:14px"><div style="display:flex;align-items:baseline;gap:8px"><b style="white-space:nowrap">${n}</b><span class="sp"></span><span class="small muted num" style="white-space:nowrap">權重 ${w}%</span><b class="num" style="font-size:20px;min-width:34px;text-align:right">${x == null ? '—' : Math.round(x)}</b></div><div style="height:8px;border-radius:8px;background:var(--card2);margin:5px 0">${x == null ? '' : `<div style="width:${Math.max(2, x)}%;height:8px;border-radius:8px;background:${tmC(x)}"></div>`}</div><div class="small muted">${d}</div></div>`).join('')}</div>
       <div><div class="card"><h2>近 60 日走勢<span class="r muted">估算</span></h2>${tmChart(E)}<div class="grid" style="grid-template-columns:repeat(3,1fr);margin-top:12px">${[['前 1 日', 1], ['前 5 日', 5], ['前 20 日', 20]].map(([n, i]) => { const a = at(i); return `<div><div class="small muted">${n}</div><div class="num" style="font-size:18px;font-weight:700">${a == null ? '—' : Math.round(a) + ` <span class="small">${e0 > a ? '▲' : e0 < a ? '▼' : ''}${Math.abs(Math.round(e0) - Math.round(a))}</span>`}</div></div>`; }).join('')}</div><div class="small muted" style="margin-top:8px">估算溫度只用加權、櫃買、費半、VIX 四項（籌碼與廣度無長期歷史），目前 ${e0 == null ? '—' : Math.round(e0)}，與上方正式溫度不同。</div></div>
         <div class="card" style="margin-top:12px"><h2>台積電影響${sd != null && sd >= 60 ? `<span class="r muted">${v.ix.ch > 0 ? '漲' : '跌'}點集中台積電</span>` : ''}</h2>${v.ts == null || !v.ix ? '<div class="small muted">收盤檔尚未更新到同一天，稍後再顯示。</div>' : `<div>加權指數 <b class="num ${cls(v.ix.ch)}">${arrow(v.ix.ch)} ${fmt(Math.abs(v.ix.ch), 0)} 點</b>，台積電約 <b class="num ${cls(v.ts)}">${arrow(v.ts)} ${fmt(Math.abs(v.ts), 0)} 點</b>${sd == null ? '（與大盤方向相反）' : ''}</div>${sd == null ? '' : `<div style="display:flex;gap:2px;height:12px;margin-top:10px;border-radius:6px;overflow:hidden"><div style="width:${Math.min(100, sd)}%;background:var(--primary)"></div><div style="flex:1;background:var(--card2)"></div></div><div class="small muted" style="margin-top:6px">台積電約占 ${sd.toFixed(0)}%${sd > 100 ? '（其他股票合計方向相反）' : ''}，以已發行股數估算市值</div>`}`}</div>
         <div class="card" style="margin-top:12px"><h2>大小型股溫差</h2><div class="grid" style="grid-template-columns:1fr 1fr">${[['加權（大型股）', s.tw], ['櫃買（中小型）', s.otc]].map(([n, x]) => `<div><div class="small muted">${n}</div><div class="num" style="font-size:24px;font-weight:700">${x == null ? '—' : Math.round(x) + ` <span class="small" style="font-weight:400">${TM_ZONE[tmZone(x)][0]}</span>`}</div></div>`).join('')}</div></div></div></div>
       <div class="card" style="margin-top:12px"><h2>歷史檢驗</h2><div id="tmB">${TM.bt ? tmBtHtml(TM.bt) : '<div class="small text2" style="margin-bottom:10px">用近 10 年資料檢查：估算溫度落在各區間後，加權指數 5／20／60 個交易日的表現。</div><button class="btn" id="tmBg">開始計算</button>'}</div></div>
-      <div class="small muted" style="margin-top:12px;line-height:1.7">溫度描述市場冷熱的位階，過熱不代表會跌、冰凍不代表會漲，非投資建議。權重版本 v${v.ver}・更新 ${hm(v.at)}<br>資料來源：臺灣證券交易所、臺灣期貨交易所、Yahoo Finance。</div>`;
-    const g = $('#tmBg'); if (g) g.onclick = async () => { g.disabled = true; g.textContent = '計算中…'; await sleep(30); try { const [a, b, c, d] = await Promise.all([tmBars('^TWII', 'Asia/Taipei', '10y'), tmBars('^TWOII', 'Asia/Taipei', '10y'), tmUs('^SOX', '10y'), tmUs('^VIX', '10y')]); const se = tmSeries(a, b, c, d), ok = se.filter(Boolean); if (ok.length < 200) throw new Error('歷史資料不足'); TM.bt = { r: tmBack(se, a.c), from: ok[0].d, to: ok[ok.length - 1].d, all: tmBack(se.map((x) => x && { ...x, s: 50 }), a.c)[2] }; $('#tmB') && ($('#tmB').innerHTML = tmBtHtml(TM.bt)); } catch (e) { g.disabled = false; g.textContent = '重試'; toast('無法計算：' + e.message); } };
+      <div class="small muted" style="margin-top:12px;line-height:1.7">溫度描述市場冷熱的位階，過熱不代表會跌、冰凍不代表會漲，非投資建議。權重版本 v${v.ver}・更新 ${hm(v.at)}<br>資料來源：臺灣證券交易所、臺灣期貨交易所、Yahoo Finance、FinMind（櫃買指數）。</div>`;
+    const g = $('#tmBg'); if (g) g.onclick = async () => { g.disabled = true; g.textContent = '計算中…'; await sleep(30); try { const [a, b, c, d] = await Promise.all([tmBars('^TWII', 'Asia/Taipei', '10y'), tmOtc(3700), tmUs('^SOX', '10y'), tmUs('^VIX', '10y')]); const se = tmSeries(a, b, c, d), ok = se.filter(Boolean); if (ok.length < 200) throw new Error('歷史資料不足'); TM.bt = { r: tmBack(se, a.c), from: ok[0].d, to: ok[ok.length - 1].d, all: tmBack(se.map((x) => x && { ...x, s: 50 }), a.c)[2] }; $('#tmB') && ($('#tmB').innerHTML = tmBtHtml(TM.bt)); } catch (e) { g.disabled = false; g.textContent = '重試'; toast('無法計算：' + e.message); } };
   },
   syms() { return []; },
 };
