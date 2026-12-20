@@ -559,13 +559,14 @@ async function fetchTw(syms, ttl = 5) {
     try {
       const j = await px(MIS + encodeURIComponent(ch), ttl);
       (j.msgArray || []).forEach((a) => {
-        const prev = num(a.y); let z = num(a.z);
+        const prev = num(a.y); let z = num(a.z); const lz = z;
         if (z == null) z = num((a.b || '').split('_')[0]) ?? num((a.a || '').split('_')[0]);
         const vol = num(a.v);
         out[a.c] = { price: z || prev, prev, open: num(a.o), high: num(a.h), low: num(a.l), vol: vol != null ? vol * (a.c === 't00' || a.c === 'o00' ? 1e6 : 1) : null,
           volLots: vol, time: Number(a.tlong) || Date.now(), name: a.n, up: num(a.u), down: num(a.w), otc: a.ex === 'otc' };
         const sp = (x) => String(x || '').split('_').filter(Boolean).map(Number);
         out[a.c].book = { b: sp(a.b), g: sp(a.g), a: sp(a.a), f: sp(a.f) };
+        if (lz != null && num(a.tv) > 0 && /^\d/.test(a.c) && !fgFresh(a.c)) btwPush(a.c, { t: Number(a.tlong) || Date.now(), p: lz, l: num(a.tv), b: sp(a.b).find((x) => x > 0), a: sp(a.a).find((x) => x > 0) });
         const q = out[a.c]; q.lu = !!(q.up && z && Math.abs(z - q.up) < 1e-6); q.ld = !!(q.down && z && Math.abs(z - q.down) < 1e-6);
       });
     } catch (e) {}
@@ -605,6 +606,8 @@ function fgApply(d) {
   if (d.name) q.name = q.name || d.name;
   const lv = (a) => (Array.isArray(a) ? a : []); const bids = lv(d.bids), asks = lv(d.asks);
   if (bids.length || asks.length) q.book = { b: bids.map((x) => +x.price), g: bids.map((x) => +x.size), a: asks.map((x) => +x.price), f: asks.map((x) => +x.size) };
+  if (t.tradeVolumeAtBid != null && t.tradeVolumeAtAsk != null) q.io = [+t.tradeVolumeAtBid, +t.tradeVolumeAtAsk];
+  if (d.lastTrade) { const x = d.lastTrade; const xt = Number(x.time) || q.time; btwPush(sym, { t: xt > 1e14 ? Math.floor(xt / 1000) : xt, p: +x.price, l: +x.size, b: +x.bid, a: +x.ask }); }
   q.lu = !!(q.up && Math.abs(price - q.up) < 1e-6); q.ld = !!(q.down && Math.abs(price - q.down) < 1e-6);
   FG.at[sym] = Date.now(); FG.status = '富果串流同步中（' + Object.keys(FG.at).filter((k) => Date.now() - FG.at[k] < 600000).length + ' 檔）';
   // 推播很密時合併成每 3 秒重畫一次
@@ -1805,7 +1808,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.542","sha":"68db179","at":"2026-12-20 18:16"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"14631a3","at":"2026-12-21 00:10"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -3033,7 +3036,7 @@ VIEWS.s = {
         <div style="grid-column:1/-1"><div class="small muted">未實現損益</div><div class="num ${cls(mv - cost)}">${fmtSigned(mv - cost)}（${fmtPct(cost ? (mv / cost - 1) * 100 : 0)}）</div></div></div>`; })() : '<div class="muted small">尚未持有。</div>'}
       ${ts.length ? `<div class="list" style="margin-top:8px">${ts.slice(0, 8).map((t) => `<div class="it" data-edt="${t.id}"><div class="l"><div class="t1"><span class="tag ${t.t === 'BUY' ? 'up' : t.t === 'SELL' ? 'down' : ''}">${TYPE_N[t.t]}</span> ${esc(t.d)}</div><div class="t2">${t.t === 'SPLIT' ? '1 → ' + t.p : fmt(t.n, 0) + ' 股 @ ' + fmtPrice(t.p, us)}</div></div></div>`).join('')}</div>` : ''}</div>`;
     html = '<div id="adv" style="grid-column:1/-1"></div>' + html;
-    html += '<div id="book"></div><div id="sig"></div><div id="kst" class="stack-v" style="grid-column:1/-1;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"></div><div id="aib"></div><div id="pro" class="stack-v" style="grid-column:1/-1;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"></div>';
+    html += '<div id="btw"></div><div id="book"></div><div id="sig"></div><div id="kst" class="stack-v" style="grid-column:1/-1;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"></div><div id="aib"></div><div id="pro" class="stack-v" style="grid-column:1/-1;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"></div>';
     const note = (kjson('notes', {})[sym] || {}).x || '';
     html += `<div class="card"><h2>我的筆記<span class="r small muted" id="nst"></span></h2><textarea id="note" rows="4" placeholder="記下買進理由、停損停利、觀察重點…（與手機同步）">${esc(note)}</textarea>
       <div class="row" style="margin-top:8px"><span class="small muted">目標占比</span><input id="tgt" type="number" step="0.1" min="0" style="width:90px" value="${kjson('targets', {})[sym] || ''}"><span class="small muted">%（再平衡用）</span>
@@ -5973,6 +5976,7 @@ Object.assign(VIEWS.s, {
   },
   /** 五檔 */
   book() {
+    try { btwMount(this.sym); } catch (e) {}
     const el = $('#book'); if (!el) return; const q = S.q[this.sym] || {}; const b = q.book;
     if (!b || !(b.b.length || b.a.length)) { el.innerHTML = ''; return; }
     const mx = Math.max(1, ...b.g, ...b.f); const tb = b.g.reduce((a, v) => a + v, 0), ta = b.f.reduce((a, v) => a + v, 0);
@@ -6464,7 +6468,7 @@ function typoForm(box, keys, cur, inh, onSet) {
 }
 // ───────── 各頁版面自訂：卡片顯示／隱藏、順序、寬度、欄數（存在這個瀏覽器） ─────────
 const LAY_SKIP = new Set(['', 'more', 'diag']);
-const LAY_ID_NAMES = { adv: '綜合進場評估', book: '最佳五檔', sig: 'K 線體檢', kst: '關鍵數據與報酬', aib: 'AI 個股體檢', pro: '進階分析（三關價、支撐壓力、位階、分價量、月份）', peers: '相似股票',
+const LAY_ID_NAMES = { adv: '綜合進場評估', btw: '買賣雙塔', book: '最佳五檔', sig: 'K 線體檢', kst: '關鍵數據與報酬', aib: 'AI 個股體檢', pro: '進階分析（三關價、支撐壓力、位階、分價量、月份）', peers: '相似股票',
   dvs: '配息統計', dvtax: '配息稅務', dvup: '即將除權息', dvlist: '配息紀錄', dvsplit: '股票分割', news: '新聞', gnews: '相關新聞', dd: '加權指數回撤', season: '月份漲跌', el: 'ETF 清單' };
 const LAY_PAGE_NAMES = { watch: '行情', hold: '持股', trades: '交易', div: '股息', analysis: '分析', compare: '比較', calendar: '行事曆', sim: '模擬交易', tools: '工具', alerts: '提醒',
   market: '市場', cash: '現金與帳戶', member: '會員', settings: '設定', s: '個股', us: '美股市場', etf: 'ETF 市場', index: '指數與匯率', rank: '排行', limits: '漲跌停', report: '盤後報告', news: '新聞', crash: '歷次大跌' };
@@ -9554,6 +9558,169 @@ async function starSettings() {
   clearInterval(ST.loop); ST.loop = 0; STAR_MKTS.forEach(([k]) => starRecompute(k)); starMount(); starRender(); toast('已儲存星團設定');
 }
 // （網頁版買賣量粒子已移除：使用者指定；App 端 VolumeFlowPanel 不變）
+// ───────── 買賣雙塔（個股頁概覽，台股）：五檔＝兩棟大樓、逐筆成交＝過街的小人與貨車（App data/TowerBook.kt、ui/screens/TowerUi.kt） ─────────
+const BTW = { tape: {}, sc: null };
+const BTW_BIGS = [50, 100, 200, 500];
+/** 五檔整理：[[價, 張]…]，去掉沒有張數的檔位，最多五檔 */
+function btwClean(p, v) {
+  return (p || []).map((x, i) => [+x, +(v || [])[i]]).filter((x) => isFinite(x[0]) && x[0] >= 0 && isFinite(x[1]) && x[1] > 0).slice(0, 5);
+}
+/** 最佳一檔價格（略過市價單） */
+function btwBest(l) {
+  const x = l.find((y) => y[0] > 0); return x ? x[0] : null;
+}
+/** 跳檔：1＝賣一成交後吃光、-1＝買一吃光、0＝沒有（只是抽單不算） */
+function btwJump(ob, oa, b, a, last) {
+  if (!(last > 0)) return 0;
+  if (oa != null && last >= oa && (a != null ? a > oa : b != null)) return 1;
+  if (ob != null && last <= ob && (b != null ? b < ob : a != null)) return -1;
+  return 0;
+}
+/** 上次看過那筆之後的新成交（由舊到新）；找不到上次那筆時回空 */
+function btwFresh(tape, head) {
+  if (!head || !tape.length) return [];
+  const i = tape.findIndex((x) => x.t === head.t && x.p === head.p && x.l === head.l && x.s === head.s);
+  return i <= 0 ? [] : tape.slice(0, i).reverse();
+}
+/** 最近 n 分鐘每分鐘量：{t, o 外盤, i 內盤, x 其他} */
+function btwMinutes(ticks, n) {
+  if (!ticks.length || n <= 0) return [];
+  const last = Math.floor(Math.max(...ticks.map((x) => x.t)) / 60000);
+  const r = Array.from({ length: n }, (_, k) => ({ t: (last - (n - 1 - k)) * 60000, o: 0, i: 0, x: 0 }));
+  ticks.forEach((x) => { const k = n - 1 - (last - Math.floor(x.t / 60000)); if (k >= 0 && k < n) r[k][x.s > 0 ? 'o' : x.s < 0 ? 'i' : 'x'] += x.l; });
+  return r;
+}
+/** 每張對應高度：兩棟同一比例 */
+function btwScale(b, a, room) {
+  const sum = (l) => l.reduce((z, x) => z + x[1], 0); const m = Math.max(sum(b), sum(a));
+  return m > 0 && room > 0 ? room / m : 0;
+}
+/** 記一筆成交（最新在前，≤ 1500 筆，跨日清空；同一筆不重複） */
+function btwPush(sym, x) {
+  if (!(x.l > 0) || !(x.p > 0) || !(x.t > 0)) return;
+  const day = (ms) => Math.floor((ms + 288e5) / 864e5);
+  let l = BTW.tape[sym] || []; if (l.length && day(l[0].t) !== day(x.t)) l = [];
+  if (l.length && x.t < l[0].t) return;
+  for (const y of l) { if (y.t !== x.t) break; if (y.p === x.p && y.l === x.l) return; }
+  l = [{ t: x.t, p: x.p, l: x.l, s: x.a > 0 && x.p >= x.a ? 1 : x.b > 0 && x.p <= x.b ? -1 : 0 }].concat(l.slice(0, 1499));
+  BTW.tape[sym] = l;
+}
+function btwPref() { const p = S.pref.btw || {}; return { off: !!p.off, fx: p.fx !== false, big: BTW_BIGS.includes(+p.big) ? +p.big : 100 }; }
+function btwSet(o) { S.pref.btw = { ...btwPref(), ...o }; savePref(); }
+/** 掛上或更新卡片；每次報價更新都會呼叫，卡片已在就只更新文字 */
+function btwMount(sym) {
+  const el = $('#btw'); if (!el) return; const q = S.q[sym] || {}; const bk = q.book;
+  const b = bk ? btwClean(bk.b, bk.g) : [], a = bk ? btwClean(bk.a, bk.f) : [];
+  if (isUs(sym) || (!b.length && !a.length)) { el.innerHTML = ''; return; }
+  const p = btwPref();
+  if (p.off) { if (!$('#btwOn')) { el.innerHTML = '<button class="btn sm" id="btwOn">顯示買賣雙塔 ▾</button>'; $('#btwOn').onclick = () => { btwSet({ off: false }); el.innerHTML = ''; btwMount(sym); }; } return; }
+  if (!$('#btwC') || BTW.sc?.sym !== sym) {
+    el.innerHTML = `<div class="card"><h2>買賣雙塔<span class="r"><button class="btn sm" id="btwFx"></button> <button class="btn sm" id="btwOff">隱藏</button></span></h2>
+      <div id="btwIo"></div><canvas id="btwC" style="display:block;width:100%;height:400px;border-radius:10px;cursor:pointer" role="img" aria-label="左側買方大樓與右側賣方大樓，樓層高度為五檔掛單張數"></canvas>
+      <div class="small" id="btwI" style="margin:8px 0;min-height:1.5em"></div><div id="btwM"></div>
+      <div class="small muted" style="margin:8px 0 4px">大單門檻（出動貨車）</div><div class="seg" id="btwB">${BTW_BIGS.map((v) => `<button data-v="${v}">${v} 張</button>`).join('')}</div>
+      <details class="small muted" style="margin-top:8px"><summary>說明</summary>兩棟樓各五層＝五檔，1 樓是最佳一檔；樓層越高掛單越多，兩棟同一比例。過街的小人是成交，頭上數字為張數：由買方跑向賣方＝外盤（買方主動），相反＝內盤；單筆達門檻改為貨車。1 樓被成交吃光時整棟下沉一層。網頁成交取自每次報價更新的最新一筆，非完整逐筆。掛單隨時可能抽走，樓高不代表漲跌方向。僅為視覺化，不代表任何買賣建議。</details></div>`;
+    const sc = BTW.sc = { sym, B: [0, 0, 0, 0, 0], A: [0, 0, 0, 0, 0], k: 0, run: [], pop: [], hits: [], ban: null, shake: 0, fl: [0, 0], bid: null, ask: null, head: (BTW.tape[sym] || [])[0], ready: false, sel: null };
+    const fxT = () => { $('#btwFx').textContent = btwPref().fx ? '動畫 開' : '動畫 關'; }; fxT();
+    $('#btwFx').onclick = () => { btwSet({ fx: !btwPref().fx }); fxT(); };
+    $('#btwOff').onclick = () => { btwSet({ off: true }); btwMount(sym); };
+    const mark = () => $$('#btwB button').forEach((x) => x.classList.toggle('on', +x.dataset.v === btwPref().big)); mark();
+    $$('#btwB button').forEach((x) => { x.onclick = () => { btwSet({ big: +x.dataset.v }); mark(); }; });
+    $('#btwC').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; const h = sc.hits.find((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h); sc.sel = h ? [h.s, h.i] : null; btwText(sym, sc); };
+    btwLoop(sym, sc, $('#btwC'));
+  }
+  btwText(sym, BTW.sc);
+}
+/** 內外盤比、點選樓層、每分鐘量 */
+function btwText(sym, sc) {
+  const q = S.q[sym] || {}; const bk = q.book || {}; const tape = BTW.tape[sym] || []; if (!$('#btwIo')) return;
+  const sum = (s) => tape.reduce((z, x) => z + (x.s === s ? x.l : 0), 0); const io = q.io && q.io[0] + q.io[1] > 0 && fgFresh(sym) ? q.io : null;
+  const [inn, out] = io || [sum(-1), sum(1)]; const o = inn + out > 0 ? out / (inn + out) * 100 : null;
+  $('#btwIo').innerHTML = o == null ? '' : `<div class="row between small" style="font-weight:700"><span class="up">外盤 ${o.toFixed(1)}%</span>${io ? '' : '<span class="muted" style="font-weight:400">開啟後取樣</span>'}<span class="down">內盤 ${(100 - o).toFixed(1)}%</span></div>
+    <div style="display:flex;height:12px;border-radius:3px;overflow:hidden;margin:3px 0 8px"><div style="width:${o}%;background:var(--up);border-right:2px solid #fff"></div><div style="flex:1;background:var(--down)"></div></div>`;
+  const l = sc.sel && (sc.sel[0] < 0 ? btwClean(bk.b, bk.g) : btwClean(bk.a, bk.f))[sc.sel[1]]; const i = $('#btwI');
+  i.classList.toggle('muted', !l);
+  i.textContent = l ? `${sc.sel[0] < 0 ? '買' : '賣'}${'一二三四五'[sc.sel[1]]}　${l[0] > 0 ? fmtPrice(l[0]) + ' 元' : '市價'}　掛單 ${fmtInt(l[1])} 張${l[0] > 0 ? '　約 ' + fmtInt(l[0] * l[1] / 10) + ' 萬元' : ''}`
+    : twOpen() ? '點任一樓層看該檔的價位、張數與金額' : '非盤中：顯示最後收到的五檔；點樓層看明細';
+  const m = btwMinutes(tape, 30); const tot = (x) => x.o + x.i + x.x; const mx = Math.max(1, ...m.map(tot)); const seg = (v, c) => (v ? `<div style="height:${(v / mx * 100).toFixed(1)}%;background:${c}"></div>` : '');
+  $('#btwM').innerHTML = m.length ? `<div class="row between small"><b>每分鐘成交量（取樣）</b><span class="muted num">${hm(m[29].t)}　${fmtInt(tot(m[29]))} 張</span></div>
+    <div style="display:flex;gap:1px;height:64px;margin-top:4px">${m.map((x) => `<div style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end" title="${hm(x.t)} ${fmtInt(tot(x))} 張">${seg(x.x, 'var(--muted)')}${seg(x.o, 'var(--up)')}${seg(x.i, 'var(--down)')}</div>`).join('')}</div>
+    <div class="row between small muted num"><span>${hm(m[0].t)}</span><span>${hm(m[29].t)}</span></div>` : '';
+}
+/** 動畫迴圈：畫布離開頁面即結束；捲出畫面、分頁在背景或沒有動作時每 0.25 秒才檢查一次 */
+function btwLoop(sym, sc, cv) {
+  const H = 400, ROAD = 52, FMIN = 24, ROOM = H - ROAD - 54 - 66 - FMIN * 5; const still = matchMedia('(prefers-reduced-motion:reduce)').matches; let prev = 0;
+  const idle = () => { prev = 0; setTimeout(() => step(performance.now()), 250); };
+  const step = (now) => {
+    if (!cv.isConnected || BTW.sc !== sc) return;
+    const r = cv.getBoundingClientRect(); if (document.hidden || r.bottom < 0 || r.top > innerHeight || !r.width) { sc.head = (BTW.tape[sym] || [])[0]; return idle(); }
+    const q = S.q[sym] || {}, bk = q.book || {}; const b = btwClean(bk.b, bk.g), a = btwClean(bk.a, bk.f); const nb = btwBest(b), na = btwBest(a); const p = btwPref(), fx = p.fx && !still; const K = btwScale(b, a, ROOM);
+    if (fx && sc.ready) {
+      const j = btwJump(sc.bid, sc.ask, nb, na, q.price);
+      if (j) { const dn = j > 0 ? sc.A : sc.B, up = j > 0 ? sc.B : sc.A; dn.shift(); dn.push(0); up.unshift(0); up.pop(); sc.ban = { t: (j > 0 ? '賣一 ' : '買一 ') + fmtPrice(j > 0 ? sc.ask : sc.bid) + ' 吃光 ' + (j > 0 ? '↑' : '↓'), s: j, l: 1.6 }; }
+    }
+    sc.bid = nb; sc.ask = na;
+    const tape = BTW.tape[sym] || [];
+    if (fx) btwFresh(tape, sc.head).forEach((x) => { if (x.s && (sc.run.length < 14 || x.l >= p.big)) sc.run.push({ s: x.s, n: x.l, p: 0, lane: Math.floor(Math.random() * 3), big: x.l >= p.big }); });
+    sc.head = tape[0];
+    const tb = (i) => (b[i] ? b[i][1] : 0), ta = (i) => (a[i] ? a[i][1] : 0); let mv = Math.abs(K - sc.k) > K * 0.005;
+    for (let i = 0; i < 5; i++) if (Math.abs(tb(i) - sc.B[i]) > 0.5 || Math.abs(ta(i) - sc.A[i]) > 0.5) mv = true;
+    if (!sc.ready || !fx) { for (let i = 0; i < 5; i++) { sc.B[i] = tb(i); sc.A[i] = ta(i); } sc.k = K; sc.ready = true; if (!fx) { sc.run = []; sc.pop = []; sc.ban = null; sc.shake = 0; sc.fl = [0, 0]; } btwDraw(sc, cv, r.width, b, a, q, tape[0], H, ROAD, FMIN); return idle(); }
+    if (!mv && !sc.run.length && !sc.pop.length && !sc.ban && !sc.shake && !sc.fl[0] && !sc.fl[1]) { btwDraw(sc, cv, r.width, b, a, q, tape[0], H, ROAD, FMIN); return idle(); }
+    if (!prev || now - prev >= 30) {
+      const dt = prev ? Math.min(0.1, (now - prev) / 1000) : 0.033; prev = now; const e = 1 - Math.exp(-7 * dt);
+      for (let i = 0; i < 5; i++) { sc.B[i] += (tb(i) - sc.B[i]) * e; sc.A[i] += (ta(i) - sc.A[i]) * e; } sc.k += (K - sc.k) * e;
+      sc.run = sc.run.filter((x) => { x.p += dt / (x.big ? 1.8 : 1.2); if (x.p < 1) return true; sc.pop.push({ s: x.s, n: x.n, l: 1 }); sc.fl[x.s > 0 ? 1 : 0] = 1; if (x.big) { sc.shake = 1; sc.ban = { t: (x.s > 0 ? '大單外盤 ' : '大單內盤 ') + fmtInt(x.n) + ' 張', s: x.s, l: 1.8 }; } return false; });
+      sc.pop = sc.pop.filter((x) => (x.l -= dt * 1.1) > 0); sc.shake = Math.max(0, sc.shake - dt * 2.5); sc.fl = sc.fl.map((x) => Math.max(0, x - dt * 6)); if (sc.ban && (sc.ban.l -= dt) <= 0) sc.ban = null;
+      btwDraw(sc, cv, r.width, b, a, q, tape[0], H, ROAD, FMIN);
+    }
+    requestAnimationFrame(step);
+  };
+  step(performance.now());
+}
+/** 畫整個場景（與 App drawTowers 同版面） */
+function btwDraw(sc, cv, W, B, A, q, last, H, ROAD, FMIN) {
+  const d = Math.min(devicePixelRatio || 1, 2), cw = Math.round(W * d), ch = Math.round(H * d); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); const gy = H - ROAD, DK = '#1d0f26', LT = '#ffe2ab';
+  const rgb = (c) => { const m = String(c).match(/^#([0-9a-f]{6})$/i); if (m) { const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; } const v = (String(c).match(/[\d.]+/g) || [128, 128, 128]).map(Number); return v.slice(0, 3); };
+  const mix = (c, w, t) => { const x = rgb(c), y = rgb(w); return 'rgb(' + x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',') + ')'; };
+  const UP = css('--up') || '#ef4444', DN = css('--down') || '#22c55e';
+  const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const txt = (t, x, y, c, sz, al, mw) => { g.font = `700 ${sz}px system-ui, sans-serif`; g.textAlign = al || 'left'; g.textBaseline = 'middle'; g.fillStyle = c; if (mw) g.fillText(t, x, y, mw); else g.fillText(t, x, y); };
+  sc.hits = []; g.save(); if (sc.shake > 0) g.translate((Math.random() - 0.5) * 7 * sc.shake, (Math.random() - 0.5) * 7 * sc.shake);
+  ['#3a1f49', '#5b2b58', '#8c3d5e', '#c75c5b', '#ee8f60'].forEach((c, i) => box(0, gy * i / 5, W, gy / 5 + 1, c));
+  const sr = Math.min(W * 0.13, 70); for (let y = -sr; y < sr; y += 6) { const h = Math.sqrt(Math.max(0, sr * sr - y * y)); box(W / 2 - h, gy * 0.74 + y, h * 2, 6, '#ffd9a0'); }
+  for (let i = 0; i <= W / 34; i++) { const h = gy * 0.3 * (0.35 + (i * 37 + 11) % 65 / 100); box(i * 34, gy - h, 33, h, '#6d3356'); for (let j = 0; j < 4; j++) if ((i * 7 + j * 3) % 5 < 2 && 8 + j * 13 < h - 8) box(i * 34 + 6 + j % 2 * 14, gy - h + 8 + j * 13, 5, 6, '#e8835a'); }
+  box(0, gy, W, ROAD, '#42234f'); box(0, gy, W, 5, '#8a5a86'); for (let x = 0; x < W; x += 42) box(x, gy + 32, 22, 3, '#dcc0cf');
+  const tw = Math.min(W * 0.36, 250), gap = Math.min(W - 2 * tw - 12, 330), x0 = (W - 2 * tw - gap) / 2, x1 = x0 + tw + gap, cx = W / 2;
+  const tower = (s, x, bk, sh) => {
+    const c = s < 0 ? UP : DN, wa = mix(c, '#000000', 0.28), wb = mix(c, '#000000', 0.18), ed = mix(c, '#000000', 0.62), br = mix(c, '#ffffff', 0.6); let y = gy;
+    for (let i = 0; i < 5; i++) {
+      const l = bk[i]; if (!l && sh[i] < 1) continue; const h = FMIN + sh[i] * sc.k; y -= h; const hot = i === 0 && sc.fl[s < 0 ? 0 : 1] > 0.3;
+      box(x, y, tw, h + 0.5, hot ? br : i % 2 ? wb : wa); box(x, y, tw, 2, ed); box(s < 0 ? x : x + tw - 4, y, 4, h, ed);
+      if (l) { box(x + 6, y + 4, tw - 12, 17, DK); txt(l[0] > 0 ? fmtPrice(l[0]) : '市價', x + 10, y + 13, br, 12.5, 'left', (tw - 22) * 0.52); txt(fmtInt(l[1]) + '張', x + tw - 10, y + 13, '#fff', 12.5, 'right', (tw - 22) * 0.46); }
+      const n = Math.floor((tw - 18) / 14), ox = x + (tw - n * 14 + 5) / 2;
+      for (let r = 0; r < Math.floor((h - 26) / 13); r++) for (let k = 0; k < n; k++) box(ox + k * 14, y + 26 + r * 13, 9, 8, (k * 13 + r * 7 + i * 5 + k * r) % 6 ? LT : ed);
+      sc.hits.push({ s, i, x, y, w: tw, h });
+    }
+    box(x - 4, y - 6, tw + 8, 6, ed); box(x + 12, y - 14, 4, 8, ed); box(x + tw - 16, y - 14, 4, 8, ed); box(x, y - 58, tw, 44, DK); box(x, y - 58, tw, 4, c);
+    txt(s < 0 ? '買方大樓' : '賣方大樓', x + tw / 2, y - 42, br, 15, 'center'); txt(bk.length ? '五檔 ' + fmtInt(bk.reduce((z, v) => z + v[1], 0)) + '張' : '沒有掛單', x + tw / 2, y - 25, '#fff', 12.5, 'center', tw - 10);
+  };
+  tower(-1, x0, B, sc.B); tower(1, x1, A, sc.A);
+  const bw = Math.min(gap - 8, 170), by = 64; box(cx - 2.5, by + 78, 5, gy - by - 78, DK); box(cx - bw / 2, by, bw, 80, DK); box(cx - bw / 2, by, bw, 4, '#ffd9a0');
+  const ch0 = (q.price || 0) - (q.prev || 0); txt('成交', cx, by + 17, '#dcc0cf', 12, 'center'); txt(fmtPrice(q.price), cx, by + 40, ch0 > 0 ? mix(UP, '#ffffff', 0.25) : ch0 < 0 ? mix(DN, '#ffffff', 0.25) : '#fff', 26, 'center', bw - 8);
+  txt(last ? '單量 ' + fmtInt(last.l) : '等待成交', cx, by + 65, '#fff', 12.5, 'center', bw - 8);
+  sc.run.forEach((r) => {
+    const f = r.s > 0 ? x0 + tw / 2 : x1 + tw / 2, t = r.s > 0 ? x1 + tw / 2 : x0 + tw / 2, x = f + (t - f) * r.p, y = gy + 24 + r.lane * 11, c = r.s > 0 ? UP : DN;
+    const pt = (dx, u, w, h, col) => box(r.s > 0 ? x + dx : x - dx - w, y - u, w, h, col);
+    if (r.big) { pt(-26, 30, 36, 24, c); pt(-26, 30, 36, 4, '#fff3e6'); pt(10, 24, 16, 18, '#fff3e6'); pt(15, 21, 9, 8, '#5b2b58'); pt(-18, 8, 9, 9, DK); pt(11, 8, 9, 9, DK); }
+    else { pt(-4.5, 30, 9, 9, '#ffe0c2'); pt(-6, 33, 12, 4.5, DK); pt(-6, 21, 12, 12, c); pt(4.5, 19, 6, 4, '#ffe0c2'); if (Math.floor(r.p * 24) % 2) { pt(-6, 9, 4.5, 9, DK); pt(2.4, 9, 4.5, 6, DK); } else pt(-3, 9, 6, 9, DK); }
+    txt(fmtInt(r.n), x, y - 41, '#fff', 14, 'center');
+  });
+  sc.pop.forEach((p) => { g.globalAlpha = Math.max(0, p.l); txt('−' + fmtInt(p.n), p.s > 0 ? x1 + tw / 2 : x0 + tw / 2, gy - 28 - (1 - p.l) * 46, '#fff', 22, 'center'); g.globalAlpha = 1; });
+  if (sc.ban) { const c = sc.ban.s > 0 ? UP : DN; g.font = '700 16px system-ui, sans-serif'; const m = g.measureText(sc.ban.t).width + 28; box(cx - m / 2, 12, m, 34, c); txt(sc.ban.t, cx, 30, mix(c, '#000000', 0.85), 16, 'center'); }
+  g.restore();
+}
 /** #rrggbb（或 rgb()）加透明度 */
 function hexA(c, a) {
   c = String(c || '').trim(); a = Math.max(0, Math.min(1, a));
