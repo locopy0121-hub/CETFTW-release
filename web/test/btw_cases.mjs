@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = fs.readFileSync(path.join(here, '..', 'app.js'), 'utf8');
 const grab = (name) => { const i = src.indexOf('\nfunction ' + name + '('); if (i < 0) throw new Error('找不到 ' + name); const j = src.indexOf('\n}\n', i); return src.slice(i, j + 3); };
-const names = ['btwClean', 'btwBest', 'btwJump', 'btwFresh', 'btwMinutes', 'btwScale', 'btwPush'];
+const names = ['btwClean', 'btwBest', 'btwJump', 'btwFresh', 'btwMinutes', 'btwScale', 'btwPush', 'btwPress', 'btwPressLabel', 'btwTick', 'btwVwap', 'btwLevel', 'btwTend', 'btwSay', 'btwSettle'];
 const L = new Function('const BTW = { tape: {} };\n' + names.map(grab).join('\n') + '\nreturn {BTW,' + names.join(',') + '};')();
 let fail = 0;
 const t = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a !== b) { fail++; console.log('✗ ' + name + '：' + a + ' ≠ ' + b); } else console.log('✓ ' + name); };
@@ -37,6 +37,23 @@ const T0 = Date.UTC(2026, 11, 21, 2, 0);
 t('逐筆去重、判內外盤、舊時間略過', L.BTW.tape.X, [tk(T0 + 1000, 99.5, 3, -1), tk(T0, 100, 5, 1)]);
 L.btwPush('X', { t: T0 + 864e5, p: 101, l: 1, b: 0, a: 0 });
 t('跨日清空', L.BTW.tape.X, [tk(T0 + 864e5, 101, 1, 0)]);
+
+t('壓力', L.btwPress([[10, 40]], [[10.5, 60]]), 0.4);
+t('壓力無掛單', L.btwPress([], []), null);
+t('壓力標籤', [L.btwPressLabel(0.55), L.btwPressLabel(0.45), L.btwPressLabel(0.5)], [1, -1, 0]);
+t('一檔價差', Math.round(L.btwTick([[6.41, 1], [6.40, 1]], [[6.42, 1]], 6.42) * 1e6) / 1e6, 0.01);
+t('一檔價差備援', L.btwTick([], [], 100), 0.1);
+t('均價', L.btwVwap([tk(1, 10, 1, 1), tk(2, 11, 1, -1)]), 10.5);
+const N = 1000000, TK = Array.from({ length: 6 }, (_, i) => tk(N - i * 1000, 100, 10, i < 4 ? 1 : -1));
+const t1 = L.btwTend(TK, N, [[99.5, 100]], [[100, 100]], [[N - 1, 1], [N - 2, 1], [N - 3, 1]], 100, 99, 0.5, false);
+t('力道分數', [t1.score, t1.level, t1.f.map((x) => x.k).join()], [49, 2, 'flow,book,jump,vwap']);
+t('力道解讀', L.btwSay(t1), '買方主動進攻，下方掛單也支撐得住');
+t('成交不足', L.btwTend(TK.slice(0, 4), N, [], [], [], 100, null, 0.5, false), null);
+t('超過 5 分鐘', L.btwTend(TK.map((x) => ({ ...x, t: N - 400000 })), N, [], [], [], 100, null, 0.5, false), null);
+const t2 = L.btwTend(TK, N, [[99.5, 10]], [[100, 90]], [], 100, null, 0.5, true);
+t('ETF 力道', [t2.score, t2.level, t2.f.length, L.btwSay(t2)], [16, 1, 3, '買方主動進攻，正在消化上方較重的賣壓']);
+t('等級門檻', [L.btwLevel(-40), L.btwLevel(-39), L.btwLevel(-14), L.btwLevel(15)], [-2, -1, 0, 1]);
+t('命中判定', [L.btwSettle({ d: 1, px: 100 }, 100.5), L.btwSettle({ d: 1, px: 100 }, 99.5), L.btwSettle({ d: -1, px: 100 }, 99.5), L.btwSettle({ d: 1, px: 100 }, 100)], [true, false, true, null]);
 
 if (fail) { console.log(`網頁版買賣雙塔：${fail} 個案例失敗`); process.exit(1); }
 console.log('網頁版買賣雙塔：全部案例通過');

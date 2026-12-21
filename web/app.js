@@ -1808,7 +1808,7 @@ async function loadBars(sym, range, interval = '1d') {
 }
 
 // ───────── 網頁版本（發布時由 .github/public/sync.sh 填入：正式版號、commit、時間）─────────
-const WEB_VER = /*WEBVER*/{"v":"v1.1.546","sha":"6236d7d","at":"2026-12-21 09:08"};
+const WEB_VER = /*WEBVER*/{"v":"","sha":"d297ec4","at":"2026-12-21 11:46"};
 function webVerText(short) {
   const v = WEB_VER; if (!v) return short ? '開發版' : '開發版（未經正式發布）';
   const tag = v.v ? (/^v/i.test(v.v) ? v.v : 'v' + v.v) : '最新原始碼';
@@ -9595,6 +9595,42 @@ function btwScale(b, a, room) {
   const sum = (l) => l.reduce((z, x) => z + x[1], 0); const m = Math.max(sum(b), sum(a));
   return m > 0 && room > 0 ? room / m : 0;
 }
+/** 委買占五檔合計比例（0～1）；沒有掛單回 null */
+function btwPress(b, a) {
+  const x = b.reduce((z, v) => z + v[1], 0), y = a.reduce((z, v) => z + v[1], 0); return x + y > 0 ? x / (x + y) : null;
+}
+/** 1 買盤較強（≥ 55%）／-1 賣壓較重（≤ 45%）／0 力道接近 */
+function btwPressLabel(p) { return p >= 0.55 ? 1 : p <= 0.45 ? -1 : 0; }
+/** 一檔價差：五檔相鄰價位最小差，看不出來用現價 0.1% */
+function btwTick(b, a, last) {
+  const ps = [...new Set(b.concat(a).map((x) => x[0]).filter((x) => x > 0))].sort((x, y) => x - y); let d = null;
+  for (let i = 1; i < ps.length; i++) { const v = ps[i] - ps[i - 1]; if (v > 1e-9 && (d == null || v < d)) d = v; }
+  return d ?? Math.max(last * 0.001, 0.01);
+}
+/** 成交均價（量加權） */
+function btwVwap(ticks) { const v = ticks.reduce((z, x) => z + x.l, 0); return v > 0 ? ticks.reduce((z, x) => z + x.p * x.l, 0) / v : null; }
+function btwLevel(sc) { return sc >= 40 ? 2 : sc >= 15 ? 1 : sc > -15 ? 0 : sc > -40 ? -1 : -2; }
+/** 最近 5 分鐘短線力道（同 App TowerBook.tend）：成交 40%、掛單 25%（ETF 10%）、吃單 20%、均價 15% */
+function btwTend(ticks, now, b, a, jumps, last, vw, tick, etf) {
+  const W = 300000, cl = (x) => Math.max(-1, Math.min(1, x)); const w = ticks.filter((x) => x.t > now - W && x.t <= now); if (w.length < 5) return null;
+  const o = w.reduce((z, x) => z + (x.s > 0 ? x.l : 0), 0), i = w.reduce((z, x) => z + (x.s < 0 ? x.l : 0), 0); if (o + i <= 0) return null;
+  const bb = b.reduce((z, v) => z + v[1], 0), aa = a.reduce((z, v) => z + v[1], 0); const j = jumps.filter((x) => x[0] > now - W && x[0] <= now);
+  const up = j.filter((x) => x[1] > 0).length, dn = j.filter((x) => x[1] < 0).length;
+  const f = [{ k: 'flow', v: cl((o - i) / (o + i) * 1.6), w: 0.4, x: o, y: i }, { k: 'book', v: bb + aa > 0 ? cl((bb - aa) / (bb + aa) * 2) : 0, w: etf ? 0.1 : 0.25, x: bb, y: aa },
+    { k: 'jump', v: j.length ? (up - dn) / j.length * Math.min(1, j.length / 3) : 0, w: 0.2, x: up, y: dn }];
+  if (vw > 0 && tick > 0 && last > 0) f.push({ k: 'vwap', v: cl((last - vw) / (tick * 4)), w: 0.15, x: vw, y: last });
+  const tw = f.reduce((z, x) => z + x.w, 0); const sc = Math.max(-100, Math.min(100, Math.round(f.reduce((z, x) => z + x.v * x.w, 0) / tw * 100)));
+  return { score: sc, level: btwLevel(sc), f, o, i, press: btwPress(b, a) };
+}
+/** 一句話解讀（只描述） */
+function btwSay(t) {
+  const fl = (t.o - t.i) / (t.o + t.i), bk = t.press != null ? t.press * 2 - 1 : 0;
+  if (Math.abs(fl) < 0.12) return '多空拉鋸，成交兩邊差不多，等待一方主動出手';
+  if (fl > 0) return bk < -0.1 ? '買方主動進攻，正在消化上方較重的賣壓' : '買方主動進攻，下方掛單也支撐得住';
+  return bk > 0.1 ? '賣方主動倒貨，下方較多的買單正在承接' : '賣方主動倒貨，下方買盤偏薄';
+}
+/** 命中判定：價格沒變回 null */
+function btwSettle(p, last) { return last === p.px || !(last > 0) ? null : (last > p.px) === (p.d > 0); }
 /** 記一筆成交（最新在前，≤ 1500 筆，跨日清空；同一筆不重複） */
 function btwPush(sym, x) {
   if (!(x.l > 0) || !(x.p > 0) || !(x.t > 0)) return;
@@ -9616,11 +9652,13 @@ function btwMount(sym) {
   if (p.off) { if (!$('#btwOn')) { el.innerHTML = '<button class="btn sm" id="btwOn">顯示買賣雙塔 ▾</button>'; $('#btwOn').onclick = () => { btwSet({ off: false }); el.innerHTML = ''; btwMount(sym); }; } return; }
   if (!$('#btwC') || BTW.sc?.sym !== sym) {
     el.innerHTML = `<div class="card"><h2>買賣雙塔<span class="r"><button class="btn sm" id="btwFx"></button> <button class="btn sm" id="btwOff">隱藏</button></span></h2>
-      <div id="btwIo"></div><canvas id="btwC" style="display:block;width:100%;height:400px;border-radius:10px;cursor:pointer" role="img" aria-label="左側買方大樓與右側賣方大樓，樓層高度為五檔掛單張數"></canvas>
-      <div class="small" id="btwI" style="margin:8px 0;min-height:1.5em"></div><div id="btwM"></div>
+      <div id="btwP"></div><div id="btwIo"></div><canvas id="btwC" style="display:block;width:100%;height:400px;border-radius:10px;cursor:pointer" role="img" aria-label="左側買方大樓與右側賣方大樓，樓層高度為五檔掛單張數"></canvas>
+      <div id="btwCap" style="font-weight:700;margin-top:8px" aria-live="polite"></div>
+      <div class="small muted" style="display:flex;flex-wrap:wrap;gap:3px 14px;margin-top:6px">${[['var(--up)', '紅小人＝外盤（主動買）'], ['var(--down)', '綠小人＝內盤（主動賣）'], ['#ffd9a0', '貨車＝大單'], ['#8c3d5e', '樓高＝掛單張數']].map(([c, t]) => `<span><i style="display:inline-block;width:10px;height:10px;background:${c};margin-right:5px"></i>${t}</span>`).join('')}</div>
+      <div class="small" id="btwI" style="margin:8px 0;min-height:1.5em"></div><div id="btwT"></div><div id="btwM"></div>
       <div class="small muted" style="margin:8px 0 4px">大單門檻（出動貨車）</div><div class="seg" id="btwB">${BTW_BIGS.map((v) => `<button data-v="${v}">${v} 張</button>`).join('')}</div>
-      <details class="small muted" style="margin-top:8px"><summary>說明</summary>兩棟樓各五層＝五檔，1 樓是最佳一檔；樓層越高掛單越多，兩棟同一比例。過街的小人是成交，頭上數字為張數：由買方跑向賣方＝外盤（買方主動），相反＝內盤；單筆達門檻改為貨車。1 樓被成交吃光時整棟下沉一層。網頁成交取自每次報價更新的最新一筆，非完整逐筆。掛單隨時可能抽走，樓高不代表漲跌方向。僅為視覺化，不代表任何買賣建議。</details></div>`;
-    const sc = BTW.sc = { sym, B: [0, 0, 0, 0, 0], A: [0, 0, 0, 0, 0], k: 0, run: [], pop: [], hits: [], ban: null, shake: 0, fl: [0, 0], bid: null, ask: null, head: (BTW.tape[sym] || [])[0], ready: false, sel: null };
+      <details class="small muted" style="margin-top:8px"><summary>說明</summary>兩棟樓各五層＝五檔，1 樓是最佳一檔；樓層越高掛單越多，兩棟同一比例。過街的小人是成交，頭上數字為張數：由買方跑向賣方＝外盤（買方主動），相反＝內盤；單筆達門檻改為貨車。1 樓被成交吃光時整棟下沉一層。掛單壓力＝五檔委買與委賣的比例，是還在排隊的阻力；內外盤＝已成交的主動買賣，才是推動價格的力量。短線力道傾向綜合最近 5 分鐘的成交力道、掛單壓力、吃單方向與均價位置，只描述目前狀態，不是預測；命中率只統計這次開啟期間。網頁成交取自每次報價更新的最新一筆，非完整逐筆。掛單隨時可能抽走，樓高不代表漲跌方向。僅為視覺化，不代表任何買賣建議。</details></div>`;
+    const sc = BTW.sc = { sym, B: [0, 0, 0, 0, 0], A: [0, 0, 0, 0, 0], k: 0, run: [], pop: [], hits: [], ban: null, shake: 0, fl: [0, 0], bid: null, ask: null, head: (BTW.tape[sym] || [])[0], ready: false, sel: null, jumps: [], cap: '', hit: [], pend: [], nextHit: 0 };
     const fxT = () => { $('#btwFx').textContent = btwPref().fx ? '動畫 開' : '動畫 關'; }; fxT();
     $('#btwFx').onclick = () => { btwSet({ fx: !btwPref().fx }); fxT(); };
     $('#btwOff').onclick = () => { btwSet({ off: true }); btwMount(sym); };
@@ -9636,7 +9674,15 @@ function btwText(sym, sc) {
   const q = S.q[sym] || {}; const bk = q.book || {}; const tape = BTW.tape[sym] || []; if (!$('#btwIo')) return;
   const sum = (s) => tape.reduce((z, x) => z + (x.s === s ? x.l : 0), 0); const io = q.io && q.io[0] + q.io[1] > 0 && fgFresh(sym) ? q.io : null;
   const [inn, out] = io || [sum(-1), sum(1)]; const o = inn + out > 0 ? out / (inn + out) * 100 : null;
-  $('#btwIo').innerHTML = o == null ? '' : `<div class="row between small" style="font-weight:700"><span class="up">外盤 ${o.toFixed(1)}%</span>${io ? '' : '<span class="muted" style="font-weight:400">開啟後取樣</span>'}<span class="down">內盤 ${(100 - o).toFixed(1)}%</span></div>
+  const B = btwClean(bk.b, bk.g), A = btwClean(bk.a, bk.f), pr = btwPress(B, A), etf = /^00/.test(sym) || !!q.etf;
+  if (pr == null) $('#btwP').innerHTML = ''; else {
+    const lb = btwPressLabel(pr), sb = B.reduce((z, v) => z + v[1], 0), sa = A.reduce((z, v) => z + v[1], 0);
+    $('#btwP').innerHTML = `<div style="background:var(--bg);border-radius:10px;padding:10px;margin:4px 0 8px"><div class="row between"><span><b>掛單壓力</b> <span class="small muted">五檔委買 vs 委賣（排隊中）</span></span><b class="small" style="padding:3px 8px;border-radius:6px;color:#1d0f26;background:${lb > 0 ? 'var(--up)' : lb < 0 ? 'var(--down)' : '#ffd9a0'}">${lb > 0 ? '買盤較強' : lb < 0 ? '賣壓較重' : '力道接近'}</b></div>
+      <div style="display:flex;height:14px;border-radius:3px;overflow:hidden;margin:6px 0"><div style="width:${(pr * 100).toFixed(1)}%;background:var(--up);border-right:2px solid #fff"></div><div style="flex:1;background:var(--down)"></div></div>
+      <div class="row between small num" style="font-weight:700"><span class="up">買壓 ${Math.round(pr * 100)}%　委買 ${fmtInt(sb)} 張</span><span class="down">委賣 ${fmtInt(sa)} 張　賣壓 ${Math.round(100 - pr * 100)}%</span></div>${etf ? '<div class="small muted" style="margin-top:4px">ETF 的五檔多為造市商掛單，壓力僅供參考</div>' : ''}</div>`;
+  }
+  btwTendHtml(sym, sc, q, B, A, tape, etf);
+  $('#btwIo').innerHTML = o == null ? '' : `<div class="small muted">已成交（內外盤）</div><div class="row between small" style="font-weight:700"><span class="up">外盤 ${o.toFixed(1)}%</span>${io ? '' : '<span class="muted" style="font-weight:400">開啟後取樣</span>'}<span class="down">內盤 ${(100 - o).toFixed(1)}%</span></div>
     <div style="display:flex;height:12px;border-radius:3px;overflow:hidden;margin:3px 0 8px"><div style="width:${o}%;background:var(--up);border-right:2px solid #fff"></div><div style="flex:1;background:var(--down)"></div></div>`;
   const l = sc.sel && (sc.sel[0] < 0 ? btwClean(bk.b, bk.g) : btwClean(bk.a, bk.f))[sc.sel[1]]; const i = $('#btwI');
   i.classList.toggle('muted', !l);
@@ -9647,22 +9693,58 @@ function btwText(sym, sc) {
     <div style="display:flex;gap:1px;height:64px;margin-top:4px">${m.map((x) => `<div style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end" title="${hm(x.t)} ${fmtInt(tot(x))} 張">${seg(x.x, 'var(--muted)')}${seg(x.o, 'var(--up)')}${seg(x.i, 'var(--down)')}</div>`).join('')}</div>
     <div class="row between small muted num"><span>${hm(m[0].t)}</span><span>${hm(m[29].t)}</span></div>` : '';
 }
+/** 短線力道面板＋命中率（每 30 秒記錄、5 分鐘後判定，只存在記憶體） */
+function btwTendHtml(sym, sc, q, B, A, tape, etf) {
+  const el = $('#btwT'); if (!el) return; const now = Date.now(), px = q.price || 0;
+  const t = btwTend(tape, now, B, A, sc.jumps, px, btwVwap(tape), btwTick(B, A, px), etf);
+  if (now >= sc.nextHit) {
+    sc.nextHit = now + 30000;
+    sc.pend = sc.pend.filter((p) => { if (now - p.t < 300000) return true; const ok = btwSettle(p, px); if (ok != null) { sc.hit.push(ok); if (sc.hit.length > 30) sc.hit.shift(); } return false; });
+    if (t && t.level && px > 0) sc.pend.push({ t: now, d: Math.sign(t.score), px });
+  }
+  const NM = { 2: '偏多強', 1: '偏多', 0: '中性', '-1': '偏空', '-2': '偏空強' }, FN = { flow: '成交力道', book: '掛單壓力', jump: '吃單方向', vwap: '均價位置' };
+  const col = (v) => (v > 0 ? 'var(--up)' : v < 0 ? 'var(--down)' : 'var(--text)'); const n = sc.hit.length;
+  let h = `<div style="background:var(--bg);border-radius:10px;padding:10px;margin:4px 0 8px"><div class="row between"><span><b>短線力道傾向</b> <span class="small muted">約 5 分鐘內</span></span>${t ? `<span style="text-align:right"><b style="font-size:20px;color:${col(t.level)}">${NM[t.level]}</b><br><span class="small muted num">分數 ${t.score > 0 ? '+' : ''}${t.score}</span></span>` : ''}</div>`;
+  if (!t) h += `<div class="small" style="margin-top:6px">${twOpen() ? '資料不足：最近 5 分鐘成交不到 5 筆，暫不判斷' : '盤中才計算短線力道'}</div>`;
+  else {
+    const tw = t.f.reduce((z, x) => z + x.w, 0);
+    h += `<div style="position:relative;height:18px;margin-top:10px;background:linear-gradient(90deg,var(--down),var(--muted),var(--up))"><div style="position:absolute;top:0;bottom:0;left:calc(${(t.score + 100) / 2}% - 3px);width:6px;background:#fff;box-shadow:0 0 0 2px #1d0f26"></div></div>
+      <div class="row between small muted" style="font-size:10px">${[-2, -1, 0, 1, 2].map((k) => `<span>${NM[k]}</span>`).join('')}</div>
+      <div style="font-weight:700;margin:8px 0;padding:8px;border-radius:6px;background:var(--card)">→ ${btwSay(t)}</div>` +
+      t.f.map((f) => { const v = Math.round(f.v * 100), nt = f.k === 'flow' ? `外盤 ${fmtInt(f.x)}／內盤 ${fmtInt(f.y)}` : f.k === 'book' ? `委買 ${fmtInt(f.x)}／委賣 ${fmtInt(f.y)}` : f.k === 'jump' ? (f.x + f.y ? `上跳 ${f.x}／下跌 ${f.y}` : '沒有跳檔') : `均價 ${fmtPrice(f.x)}`;
+        return `<div style="display:grid;grid-template-columns:72px 1fr 40px;gap:8px;align-items:center;margin:4px 0"><span class="small">${FN[f.k]}<br><span class="muted">權重 ${Math.round(f.w / tw * 100)}%</span></span>
+          <span><span style="display:block;height:8px;position:relative;background:color-mix(in srgb,var(--muted) 20%,transparent)"><span style="position:absolute;top:0;bottom:0;${v >= 0 ? 'left' : 'right'}:50%;width:${Math.abs(v) / 2}%;background:${v >= 0 ? 'var(--up)' : 'var(--down)'}"></span></span><span class="small muted">${nt}</span></span>
+          <b class="num" style="text-align:right;color:${v > 5 ? 'var(--up)' : v < -5 ? 'var(--down)' : 'var(--text)'}">${v > 0 ? '+' : ''}${v}</b></div>`; }).join('');
+  }
+  h += n < 10 ? `<div class="small muted" style="margin-top:6px">命中率累積中（${n}/30 次）：傾向偏多或偏空時，記錄 5 分鐘後的價格方向</div>`
+    : `<div style="margin-top:6px"><b>近 ${n} 次命中率 ${Math.round(sc.hit.filter(Boolean).length * 100 / n)}%</b></div><div class="small muted">偏多後 5 分鐘上漲、偏空後下跌才算命中；價格不變不計</div>`;
+  el.innerHTML = h + '<div class="small muted" style="margin-top:4px">依最近成交、掛單與均價計算的即時力道（網頁成交為取樣），只描述目前狀態，不是預測，也不代表任何買賣建議。</div></div>';
+}
 /** 動畫迴圈：畫布離開頁面即結束；捲出畫面、分頁在背景或沒有動作時每 0.25 秒才檢查一次 */
 function btwLoop(sym, sc, cv) {
   const H = 400, ROAD = 52, FMIN = 24, ROOM = H - ROAD - 54 - 66 - FMIN * 5; const still = matchMedia('(prefers-reduced-motion:reduce)').matches; let prev = 0;
   const idle = () => { prev = 0; setTimeout(() => step(performance.now()), 250); };
   const step = (now) => {
     if (!cv.isConnected || BTW.sc !== sc) return;
-    const r = cv.getBoundingClientRect(); if (document.hidden || r.bottom < 0 || r.top > innerHeight || !r.width) { sc.head = (BTW.tape[sym] || [])[0]; return idle(); }
+    const r = cv.getBoundingClientRect(), vis = !document.hidden && r.bottom >= 0 && r.top <= innerHeight && r.width > 0;
     const q = S.q[sym] || {}, bk = q.book || {}; const b = btwClean(bk.b, bk.g), a = btwClean(bk.a, bk.f); const nb = btwBest(b), na = btwBest(a); const p = btwPref(), fx = p.fx && !still; const K = btwScale(b, a, ROOM);
-    if (fx && sc.ready) {
+    const tape = BTW.tape[sym] || []; const cap0 = sc.cap;
+    btwFresh(tape, sc.head).forEach((x) => {
+      sc.cap = x.s > 0 ? `外盤 ${fmtInt(x.l)} 張以 ${fmtPrice(x.p)} 買進賣一${a[0] ? '，賣一剩 ' + fmtInt(a[0][1]) + ' 張' : ''}` : x.s < 0 ? `內盤 ${fmtInt(x.l)} 張以 ${fmtPrice(x.p)} 賣給買一${b[0] ? '，買一剩 ' + fmtInt(b[0][1]) + ' 張' : ''}` : `${fmtInt(x.l)} 張以 ${fmtPrice(x.p)} 成交（無法歸類內外盤）`;
+      if (vis && fx && x.s && (sc.run.length < 14 || x.l >= p.big)) sc.run.push({ s: x.s, n: x.l, p: 0, lane: Math.floor(Math.random() * 3), big: x.l >= p.big });
+    });
+    sc.head = tape[0];
+    if (sc.ready) {
       const j = btwJump(sc.bid, sc.ask, nb, na, q.price);
-      if (j) { const dn = j > 0 ? sc.A : sc.B, up = j > 0 ? sc.B : sc.A; dn.shift(); dn.push(0); up.unshift(0); up.pop(); sc.ban = { t: (j > 0 ? '賣一 ' : '買一 ') + fmtPrice(j > 0 ? sc.ask : sc.bid) + ' 吃光 ' + (j > 0 ? '↑' : '↓'), s: j, l: 1.6 }; }
+      if (j) {
+        const nowMs = Date.now(); sc.jumps.push([nowMs, j]); sc.jumps = sc.jumps.filter((x) => x[0] >= nowMs - 600000); const old = fmtPrice(j > 0 ? sc.ask : sc.bid);
+        sc.cap = j > 0 ? `外盤吃光賣一 ${old} 的掛單 → ${na != null ? '最低賣價變成 ' + fmtPrice(na) + '，價格上漲一檔' : '賣方已無掛單'}` : `內盤吃光買一 ${old} 的掛單 → ${nb != null ? '最高買價變成 ' + fmtPrice(nb) + '，價格下跌一檔' : '買方已無掛單'}`;
+        if (fx) { const dn = j > 0 ? sc.A : sc.B, up = j > 0 ? sc.B : sc.A; dn.shift(); dn.push(0); up.unshift(0); up.pop(); sc.ban = { t: '吃光' + (j > 0 ? '賣一 ' + old + ' → 上跳 ' + (na != null ? fmtPrice(na) : '') : '買一 ' + old + ' → 下跌 ' + (nb != null ? fmtPrice(nb) : '')), s: j, l: 1.8 }; }
+      }
     }
     sc.bid = nb; sc.ask = na;
-    const tape = BTW.tape[sym] || [];
-    if (fx) btwFresh(tape, sc.head).forEach((x) => { if (x.s && (sc.run.length < 14 || x.l >= p.big)) sc.run.push({ s: x.s, n: x.l, p: 0, lane: Math.floor(Math.random() * 3), big: x.l >= p.big }); });
-    sc.head = tape[0];
+    if (sc.cap !== cap0 && $('#btwCap')) $('#btwCap').textContent = sc.cap;
+    if (!vis) { sc.ready = true; return idle(); }
     const tb = (i) => (b[i] ? b[i][1] : 0), ta = (i) => (a[i] ? a[i][1] : 0); let mv = Math.abs(K - sc.k) > K * 0.005;
     for (let i = 0; i < 5; i++) if (Math.abs(tb(i) - sc.B[i]) > 0.5 || Math.abs(ta(i) - sc.A[i]) > 0.5) mv = true;
     if (!sc.ready || !fx) { for (let i = 0; i < 5; i++) { sc.B[i] = tb(i); sc.A[i] = ta(i); } sc.k = K; sc.ready = true; if (!fx) { sc.run = []; sc.pop = []; sc.ban = null; sc.shake = 0; sc.fl = [0, 0]; } btwDraw(sc, cv, r.width, b, a, q, tape[0], H, ROAD, FMIN); return idle(); }
